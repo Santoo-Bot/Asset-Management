@@ -333,7 +333,7 @@ class _ColumnRowDelegate(QStyledItemDelegate):
         return QSize(option.rect.width(), self.ROW_H)
 
     def switch_rect(self, r: QRect) -> QRect:
-        return QRect(r.right() - self.SW_W - 10, r.center().y() - self.SW_H // 2, self.SW_W, self.SW_H)
+        return QRect(r.right() - self.SW_W - 16, r.center().y() - self.SW_H // 2, self.SW_W, self.SW_H)
 
     def paint(self, painter, option, index):
         k = theme.c()
@@ -429,7 +429,10 @@ class ColumnPopover(QWidget):
         self.list.setStyleSheet(
             f"QListWidget#columnList {{ background: transparent; border: none; outline: 0; }}"
             f"QListWidget#columnList::item {{ border: none; }}"
-            f"QListWidget#columnList::item:selected {{ background: transparent; }}")
+            f"QListWidget#columnList::item:selected {{ background: transparent; }}"
+            f"QListWidget#columnList QScrollBar:vertical {{ width: 6px; background: transparent; margin: 2px 0; }}"
+            f"QListWidget#columnList QScrollBar::handle:vertical {{ background: {k['border']}; border-radius: 3px; min-height: 30px; }}"
+            f"QListWidget#columnList QScrollBar::add-line:vertical, QListWidget#columnList QScrollBar::sub-line:vertical {{ height: 0; }}")
         self.list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.list.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.list.setDropIndicatorShown(True)
