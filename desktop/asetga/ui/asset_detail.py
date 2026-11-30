@@ -391,7 +391,7 @@ class AssetDetailPanel(QFrame):
             g.setHorizontalSpacing(12)
             g.setVerticalSpacing(6)
             g.setColumnStretch(1, 1)
-            g.setColumnMinimumWidth(0, 110)
+            g.setColumnMinimumWidth(0, 160)
             for i, (key, val) in enumerate(pairs):
                 g.addWidget(label(key, "muted", wrap=False), i, 0, alignment=Qt.AlignmentFlag.AlignTop)
                 vl = label(str(val))
@@ -399,13 +399,8 @@ class AssetDetailPanel(QFrame):
                 g.addWidget(vl, i, 1)
             sec.addLayout(g)
             sec.addStretch(1)
-            if self.wide:
-                cols.addLayout(sec, n // 2, n % 2)
-            else:
-                cols.addLayout(sec, n, 0)
-        if self.wide:
-            cols.setColumnStretch(0, 1)
-            cols.setColumnStretch(1, 1)
+            cols.addLayout(sec, n, 0)  # satu kolom bertumpuk, seperti Android
+        cols.setColumnStretch(0, 1)
         v.addLayout(cols)
         v.addStretch(1)
         if self.wide:
