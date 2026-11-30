@@ -138,7 +138,7 @@ class SessionPage(QWidget):
         self.report_btn = button("Laporan Excel", icon_name="export")
         self.report_btn.setToolTip("Ringkasan, hasil, tidak ditemukan, kondisi rusak, dan di luar daftar (.xlsx)")
         self.report_btn.clicked.connect(self._report)
-        self.finish_btn = primary("Selesai & kunci", "cek")
+        self.finish_btn = primary("Selesai && kunci", "cek")
         self.finish_btn.setToolTip("Sesi yang selesai tidak bisa diubah lagi")
         self.finish_btn.clicked.connect(self._finish)
         for b in (self.del_btn, self.report_btn, self.finish_btn):
@@ -166,7 +166,8 @@ class SessionPage(QWidget):
 
         self.scan = QLineEdit()
         self.scan.setPlaceholderText("Scan / ketik kode aset atau kode QR, lalu Enter")
-        self.scan.setMinimumWidth(340)
+        self.scan.setMinimumWidth(240)
+        self.scan.setMaximumWidth(380)
         self.scan.returnPressed.connect(self._scan)
         self.add_btn = primary("Tambah aset", "tambah")
         menu = QMenu(self.add_btn)
@@ -181,7 +182,8 @@ class SessionPage(QWidget):
         self.remove_btn.clicked.connect(self._remove)
         self.result = Combo("Semua hasil")
         self.result.set_items([("Belum dicek / tidak ditemukan", O.NOT_FOUND), ("Ditemukan", O.FOUND), ("Di luar daftar", O.OUTSIDE)])
-        self.result.setMinimumWidth(200)
+        self.result.setMinimumWidth(190)
+        self.result.setMaximumWidth(240)
         self.result.currentIndexChanged.connect(lambda _: self.render())
         self.table = Table(["Kode aset", "Nama aset", "Kategori", "Lokasi tercatat", "Pengguna / detail lokasi", "Hasil",
                             "Kondisi fisik", "Kondisi di sistem", "Catatan", "Waktu cek"], chips={5, 6}, filters=True,

@@ -45,6 +45,20 @@ data class AssetTotals(val total: Int, val cost: Long)
 
 data class LabelCount(val label: String, val count: Int)
 
+/** Proyeksi ringan dashboard (aset aktif) agar ringkasan bisa difilter per lokasi & divisi. */
+data class DashboardAssetRow(
+    val id: String,
+    val locationId: String,
+    val divisionId: String?,
+    val categoryName: String,
+    val condition: AssetCondition,
+    val acquisitionCost: Long,
+    val acquisitionDate: LocalDate,
+    val usefulLifeYears: Int,
+    val residualPercent: Double?,
+    val warrantyUntil: LocalDate?,
+)
+
 /** Proyeksi ringan untuk menghitung total nilai buku di dashboard. */
 data class AssetValuationRow(
     val acquisitionCost: Long,
@@ -174,6 +188,14 @@ interface AssetDao {
            WHERE a.deletedAt IS NULL AND a.status != 'WRITE_OFF'""",
     )
     suspend fun valuationRows(): List<AssetValuationRow>
+
+    @Query(
+        """SELECT a.id, a.locationId, a.divisionId, c.name AS categoryName, a.condition, a.acquisitionCost, a.acquisitionDate,
+                  c.usefulLifeYears, c.residualPercent, a.warrantyUntil
+           FROM assets a JOIN categories c ON c.id = a.categoryId
+           WHERE a.deletedAt IS NULL AND a.status != 'WRITE_OFF'""",
+    )
+    suspend fun dashboardRows(): List<DashboardAssetRow>
 
     @Query("SELECT COUNT(*) FROM assets")
     suspend fun countAll(): Int

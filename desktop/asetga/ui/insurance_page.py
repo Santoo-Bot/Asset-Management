@@ -179,7 +179,8 @@ class PolicyDetailPage(QWidget):
         # Aset yang ditanggung
         self.scan = QLineEdit()
         self.scan.setPlaceholderText("Scan / ketik kode aset atau kode QR, lalu Enter")
-        self.scan.setMinimumWidth(320)
+        self.scan.setMinimumWidth(240)
+        self.scan.setMaximumWidth(380)
         self.scan.returnPressed.connect(self._scan)
         self.add_btn = primary("Tambah aset", "tambah")
         menu = QMenu(self.add_btn)

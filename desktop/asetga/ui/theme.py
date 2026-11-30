@@ -208,6 +208,8 @@ def apply(app: QApplication, mode: str) -> None:
         QPushButton#ghost:hover {{ background: {k['hover']}; border-radius: 8px; }}
         QPushButton#ghost:disabled {{ color: {k['muted']}; background: transparent; }}
         QTableView::item:hover {{ background: {k['hover']}; }}
+        QProgressBar {{ background: {k['hover']}; border: none; border-radius: 4px; }}
+        QProgressBar::chunk {{ background: #2BA673; border-radius: 4px; }}
         QFrame#formSection {{ background: {k['surface']}; border: 1px solid {k['border']}; border-radius: 14px; }}
         QFrame#formSection QLabel {{ background: transparent; }}
         QLabel#formSectionTitle {{ font-size: 11pt; font-weight: 700; color: {k['text']}; }}

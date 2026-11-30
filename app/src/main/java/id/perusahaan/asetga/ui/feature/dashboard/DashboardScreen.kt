@@ -1,5 +1,20 @@
 package id.perusahaan.asetga.ui.feature.dashboard
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.automirrored.outlined.TrendingDown
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.runtime.remember
+import id.perusahaan.asetga.domain.model.DashboardFilter
+import id.perusahaan.asetga.domain.model.Division
+import id.perusahaan.asetga.domain.model.Location
+import id.perusahaan.asetga.domain.repository.MasterDataRepository
+import id.perusahaan.asetga.ui.components.OptionSheet
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.update
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -86,9 +101,23 @@ import javax.inject.Inject
 class DashboardViewModel @Inject constructor(
     repo: DashboardRepository,
     settings: SettingsRepository,
+    master: MasterDataRepository,
 ) : ViewModel() {
-    val summary: StateFlow<DashboardSummary?> = repo.observeSummary()
+    /** Filter lokasi & divisi (sama dengan dashboard desktop). */
+    private val _filter = MutableStateFlow(DashboardFilter())
+    val filter: StateFlow<DashboardFilter> = _filter
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val summary: StateFlow<DashboardSummary?> = _filter.flatMapLatest { repo.observeSummary(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val locations: StateFlow<List<Location>> = master.observeLocations()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val divisions: StateFlow<List<Division>> = master.observeDivisions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setLocation(id: String?) = _filter.update { it.copy(locationId = id) }
+    fun setDivision(id: String?) = _filter.update { it.copy(divisionId = id) }
+    fun resetFilter() = _filter.update { DashboardFilter() }
     val notificationsEnabled: StateFlow<Boolean> = settings.settings.map { it.notificationsEnabled }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 }
@@ -107,6 +136,10 @@ fun DashboardScreen(
 ) {
     val summary by vm.summary.collectAsStateWithLifecycle()
     val notificationsEnabled by vm.notificationsEnabled.collectAsStateWithLifecycle()
+    val filter by vm.filter.collectAsStateWithLifecycle()
+    val locations by vm.locations.collectAsStateWithLifecycle()
+    val divisions by vm.divisions.collectAsStateWithLifecycle()
+    var sheet by remember { mutableStateOf<String?>(null) }
     NotificationPermissionRequest(enabled = notificationsEnabled)
 
     Scaffold(topBar = { AppTopBar("Beranda") }) { padding ->
@@ -127,7 +160,26 @@ fun DashboardScreen(
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = filter.locationId != null, onClick = { sheet = "lokasi" },
+                        label = { Text(locations.firstOrNull { it.id == filter.locationId }?.name ?: "Semua lokasi") },
+                    )
+                    FilterChip(
+                        selected = filter.divisionId != null, onClick = { sheet = "divisi" },
+                        label = { Text(divisions.firstOrNull { it.id == filter.divisionId }?.name ?: "Semua divisi") },
+                    )
+                    if (filter.isActive) {
+                        FilterChip(
+                            selected = false, onClick = vm::resetFilter, label = { Text("Reset") },
+                            colors = FilterChipDefaults.filterChipColors(labelColor = MaterialTheme.colorScheme.error),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 StatGrid(s, onOpenAssets, onOpenStock, onOpenServices, onOpenInsurance)
                 SectionHeader("Aset per kategori")
                 BarChart(s.byCategory, emptyText = "Belum ada aset")
@@ -154,6 +206,27 @@ fun DashboardScreen(
             }
         }
     }
+    DashboardFilterSheets(
+        sheet, filter, locations, divisions, onDismiss = { sheet = null },
+        onLocation = { vm.setLocation(it); sheet = null }, onDivision = { vm.setDivision(it); sheet = null },
+    )
+}
+
+@Composable
+private fun DashboardFilterSheets(
+    sheet: String?, filter: DashboardFilter, locations: List<Location>, divisions: List<Division>,
+    onDismiss: () -> Unit, onLocation: (String?) -> Unit, onDivision: (String?) -> Unit,
+) {
+    when (sheet) {
+        "lokasi" -> OptionSheet(
+            "Lokasi", locations, locations.firstOrNull { it.id == filter.locationId }, { it.name },
+            onDismiss = onDismiss, onSelect = { onLocation(it?.id) }, noneLabel = "Semua lokasi",
+        )
+        "divisi" -> OptionSheet(
+            "Divisi", divisions, divisions.firstOrNull { it.id == filter.divisionId }, { it.name },
+            onDismiss = onDismiss, onSelect = { onDivision(it?.id) }, noneLabel = "Semua divisi",
+        )
+    }
 }
 
 private fun greeting(): String = when (java.time.LocalTime.now().hour) {
@@ -173,6 +246,7 @@ private fun StatGrid(s: DashboardSummary, onOpenAssets: () -> Unit, onOpenStock:
         Stat("Aset rusak", Fmt.number(s.damaged.toLong()), Icons.Outlined.ReportProblem, if (s.damaged > 0) Tone.WARNING else Tone.NEUTRAL, onOpenAssets),
         Stat("Nilai perolehan", Fmt.rupiah(s.totalCost), Icons.Outlined.Payments, Tone.NEUTRAL, null),
         Stat("Nilai buku", Fmt.rupiah(s.totalBookValue), Icons.Outlined.AccountBalance, Tone.NEUTRAL, null),
+        Stat("Akumulasi penyusutan", Fmt.rupiah(s.accumulatedDepreciation), Icons.AutoMirrored.Outlined.TrendingDown, Tone.NEUTRAL, null),
         Stat("Garansi habis ≤90 hari", Fmt.number(s.warrantyExpiring.toLong()), Icons.Outlined.VerifiedUser, if (s.warrantyExpiring > 0) Tone.WARNING else Tone.NEUTRAL, null),
         Stat("Servis terlambat", Fmt.number(s.serviceOverdue.toLong()), Icons.Outlined.Build, if (s.serviceOverdue > 0) Tone.DANGER else Tone.NEUTRAL, onOpenServices),
         Stat("Servis jatuh tempo ≤30 hari", Fmt.number(s.serviceDueSoon.toLong()), Icons.Outlined.Schedule, if (s.serviceDueSoon > 0) Tone.WARNING else Tone.NEUTRAL, onOpenServices),

@@ -182,8 +182,8 @@ interface StockRepository {
 }
 
 interface DashboardRepository {
-    /** Dihitung ulang setiap kali data aset, servis, atau stok berubah. */
-    fun observeSummary(): Flow<DashboardSummary>
+    /** Dihitung ulang setiap kali data aset, servis, atau stok berubah. [filter] lokasi/divisi hanya berlaku untuk data aset. */
+    fun observeSummary(filter: id.perusahaan.asetga.domain.model.DashboardFilter = id.perusahaan.asetga.domain.model.DashboardFilter()): Flow<DashboardSummary>
     suspend fun reminderSummary(): ReminderSummary
 }
 

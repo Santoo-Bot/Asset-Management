@@ -14,6 +14,7 @@ import id.perusahaan.asetga.domain.model.ActionKind
 import id.perusahaan.asetga.domain.model.ActionTarget
 import id.perusahaan.asetga.domain.model.AssetCondition
 import id.perusahaan.asetga.domain.model.ChartBar
+import id.perusahaan.asetga.domain.model.DashboardFilter
 import id.perusahaan.asetga.domain.model.DashboardSummary
 import id.perusahaan.asetga.domain.model.ReminderSummary
 import id.perusahaan.asetga.domain.repository.DashboardRepository
@@ -42,32 +43,38 @@ class DashboardRepositoryImpl @Inject constructor(
 ) : DashboardRepository {
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun observeSummary(): Flow<DashboardSummary> =
+    override fun observeSummary(filter: DashboardFilter): Flow<DashboardSummary> =
         combine(assetDao.observeTick(), serviceDao.observeTick(), stockDao.observeTick(), insuranceDao.observeTick(), settings.settings) { _, _, _, _, s -> s.defaultResidualPercent }
             .conflate()
-            .mapLatest { load(it) }
+            .mapLatest { load(it, filter) }
             .flowOn(Dispatchers.Default)
 
-    private suspend fun load(defaultResidual: Double): DashboardSummary {
+    private suspend fun load(defaultResidual: Double, filter: DashboardFilter = DashboardFilter()): DashboardSummary {
         val today = LocalDate.now(clock)
-        val totals = assetDao.activeTotals()
+        // Data aset aktif (tanpa Write Off) difilter lokasi/divisi; stok & polis tidak terikat lokasi sehingga tidak difilter.
+        val rows = assetDao.dashboardRows().filter { r ->
+            (filter.locationId == null || r.locationId == filter.locationId) && (filter.divisionId == null || r.divisionId == filter.divisionId)
+        }
+        val ids = rows.mapTo(HashSet()) { it.id }
 
         // Nilai buku dihitung di Kotlin dari proyeksi ringan (5.000 baris tetap cepat).
-        val bookValue = assetDao.valuationRows().sumOf { r ->
+        val totalCost = rows.sumOf { it.acquisitionCost }
+        val bookValue = rows.sumOf { r ->
             Depreciation.calculate(r.acquisitionCost, r.acquisitionDate, r.usefulLifeYears, r.residualPercent ?: defaultResidual, today).bookValue
         }
 
         val warrantyTo = today.plusDays(WarrantyCalc.EXPIRING_DAYS)
-        val warrantyRows = assetDao.warrantyBetween(today, warrantyTo, ACTION_LIMIT)
-        val schedules = serviceDao.schedules()
+        val scanLimit = if (filter.isActive) Int.MAX_VALUE else ACTION_LIMIT
+        val warrantyRows = assetDao.warrantyBetween(today, warrantyTo, scanLimit).filter { it.id in ids }.take(ACTION_LIMIT)
+        val schedules = serviceDao.schedules().filter { it.assetId in ids }
         val overdue = schedules.filter { ServiceDueCalc.status(it.nextServiceDate, today) == ServiceDueStatus.OVERDUE }
         val dueSoon = schedules.filter { ServiceDueCalc.status(it.nextServiceDate, today) == ServiceDueStatus.DUE_SOON }
         val reorder = stockDao.reorderItems()
-        val damagedRows = assetDao.damaged(ACTION_LIMIT)
+        val damagedRows = assetDao.damaged(scanLimit).filter { it.id in ids }.take(ACTION_LIMIT)
         val policyTo = today.plusDays(PolicyCalc.EXPIRING_DAYS)
         val expiringPolicies = insuranceDao.policiesEndingBetween(today, policyTo)
 
-        val conditionCounts = assetDao.countByCondition().associate { it.label to it.count }
+        val conditionCounts = rows.groupingBy { it.condition }.eachCount()
         val actions = buildList {
             overdue.forEach {
                 add(ActionItem(ActionKind.SERVICE_OVERDUE, "${it.assetCode} · ${it.assetName}", "Servis terlambat sejak ${Fmt.date(it.nextServiceDate)}", it.nextServiceDate, ActionTarget.AssetTarget(it.assetId)))
@@ -92,17 +99,20 @@ class DashboardRepositoryImpl @Inject constructor(
         }
 
         return DashboardSummary(
-            totalAssets = totals.total,
-            totalCost = totals.cost,
+            totalAssets = rows.size,
+            totalCost = totalCost,
             totalBookValue = bookValue,
-            damaged = assetDao.countDamaged(),
-            warrantyExpiring = assetDao.countWarrantyBetween(today, warrantyTo),
+            accumulatedDepreciation = totalCost - bookValue,
+            damaged = rows.count { it.condition == AssetCondition.RUSAK },
+            warrantyExpiring = rows.count { r -> r.warrantyUntil?.let { !it.isBefore(today) && !it.isAfter(warrantyTo) } == true },
             serviceOverdue = overdue.size,
             serviceDueSoon = dueSoon.size,
             reorderItems = reorder.size,
             policiesExpiring = expiringPolicies.size,
-            byCategory = assetDao.countByCategory().map { ChartBar(it.label, it.count) },
-            byCondition = AssetCondition.entries.map { ChartBar(it.label, conditionCounts[it.name] ?: 0) },
+            byCategory = rows.groupingBy { it.categoryName }.eachCount().entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                .map { ChartBar(it.key, it.value) },
+            byCondition = AssetCondition.entries.map { ChartBar(it.label, conditionCounts[it] ?: 0) },
             actions = actions,
         )
     }

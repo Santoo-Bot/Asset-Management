@@ -27,10 +27,17 @@ data class ActionItem(
 
 data class ChartBar(val label: String, val value: Int)
 
+/** Filter dashboard (sama dengan filter lokasi & divisi di dashboard desktop). Null = semua. */
+data class DashboardFilter(val locationId: String? = null, val divisionId: String? = null) {
+    val isActive: Boolean get() = locationId != null || divisionId != null
+}
+
 data class DashboardSummary(
     val totalAssets: Int = 0,
     val totalCost: Long = 0,
     val totalBookValue: Long = 0,
+    /** Akumulasi penyusutan aset aktif (harga perolehan − nilai buku). */
+    val accumulatedDepreciation: Long = 0,
     val damaged: Int = 0,
     val warrantyExpiring: Int = 0,
     val serviceOverdue: Int = 0,

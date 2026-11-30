@@ -12,6 +12,7 @@ import id.perusahaan.asetga.domain.model.AppResult
 import id.perusahaan.asetga.domain.model.AssetCondition
 import id.perusahaan.asetga.domain.model.AssetStatus
 import id.perusahaan.asetga.domain.model.AuditResult
+import id.perusahaan.asetga.domain.model.DashboardFilter
 import id.perusahaan.asetga.domain.model.OpnameScanOutcome
 import id.perusahaan.asetga.domain.model.Role
 import id.perusahaan.asetga.domain.model.User
@@ -149,5 +150,21 @@ class OpnameAndDashboardTest {
         assertTrue(s.actions.any { it.title.startsWith("IT-2024-002") })
         val reminder = dashboard.reminderSummary()
         assertEquals(1, reminder.warrantyExpiring)
+        assertEquals(8_000_000, s.accumulatedDepreciation)
+    }
+
+    @Test fun `dashboard difilter per lokasi seperti desktop`() = runTest {
+        val a = dashboard.observeSummary(DashboardFilter(locationId = "A")).first()
+        assertEquals(3, a.totalAssets) // 001-003 (005 Write Off tidak ikut)
+        assertEquals(12_000_000, a.totalCost)
+        assertEquals(6_000_000, a.accumulatedDepreciation)
+        assertEquals(1, a.damaged)
+        assertEquals(1, a.warrantyExpiring)
+        val b = dashboard.observeSummary(DashboardFilter(locationId = "B")).first()
+        assertEquals(1, b.totalAssets)
+        assertEquals(0, b.damaged)
+        assertEquals(0, b.warrantyExpiring)
+        assertTrue(b.actions.none { it.title.startsWith("IT-2024-002") })
+        assertEquals(0, dashboard.observeSummary(DashboardFilter(divisionId = "tidak-ada")).first().totalAssets)
     }
 }
