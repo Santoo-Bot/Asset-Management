@@ -126,7 +126,29 @@ def test_alur_lengkap_tahap_1(win, app):
     t.header_.moveSection(t.header_.visualIndex(vendor_col), 1)
     assert "vendor" in ctx.pref("assets/table/order").split(",")[:2]
     assert "vendor" not in ctx.pref("assets/table/hidden")
-    t.column_menu(win).close()
+    # Dialog Kolom: atur urutan + tampil lewat satu tombol.
+    from PySide6.QtCore import Qt
+
+    from asetga.ui.data_table import ColumnDialog
+
+    cd = ColumnDialog(win, t)
+    keys = [cd.list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(cd.list.count())]
+    cd.list.setCurrentRow(keys.index("vendor"))
+    cd._move(-1)
+    cd._apply()
+    order = [k for k, _ in t.layout_state()]
+    assert order.index("vendor") == keys.index("vendor") - 1
+    cd2 = ColumnDialog(win, t)
+    cd2.list.setCurrentRow(5)
+    moved = cd2.list.item(5).data(Qt.ItemDataRole.UserRole)
+    cd2._move(-3)
+    cd2._apply()
+    assert [k for k, _ in t.layout_state()].index(moved) == 2
+    assert ctx.pref("assets/table/order").split(",")[2] == moved
+    cd3 = ColumnDialog(win, t)
+    cd3._reset()
+    cd3._apply()
+    assert [k for k, _ in t.layout_state()] == [c.key for c in t.columns]
     # Tidak ada teks terpotong: lebar kolom >= lebar isi.
     from PySide6.QtGui import QFontMetrics
     fm = QFontMetrics(t.font())

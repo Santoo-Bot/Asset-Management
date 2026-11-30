@@ -8,7 +8,10 @@ from typing import Callable
 
 from PySide6.QtCore import QSortFilterProxyModel, Qt, Signal
 from PySide6.QtGui import QStandardItem, QStandardItemModel
-from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QLineEdit, QMenu, QSizePolicy, QTableView, QWidget
+from PySide6.QtWidgets import (
+    QAbstractItemView, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem,
+    QSizePolicy, QTableView, QVBoxLayout, QWidget,
+)
 
 from . import theme
 from .widgets import _Delegate
@@ -238,20 +241,36 @@ class DataTable(QTableView):
             p.end()
 
     # ------------------------------------------------------------ kolom
-    def column_menu(self, parent) -> QMenu:
-        """Menu ceklis kolom yang ditampilkan + kembalikan bawaan."""
-        menu = QMenu(parent)
-        menu.setToolTipsVisible(True)
-        for i, c in enumerate(self.columns):
-            act = menu.addAction(c.title)
-            act.setCheckable(True)
-            act.setChecked(not self.isColumnHidden(i))
-            act.toggled.connect(lambda on, col=i: self.set_column_visible(col, on))
-            if i == 0:
-                act.setEnabled(False)  # kolom pertama (kunci) selalu tampil
-        menu.addSeparator()
-        menu.addAction("Kembalikan susunan bawaan", self.reset_columns)
-        return menu
+    def layout_state(self) -> list[tuple[str, bool]]:
+        """Urutan tampilan sekarang: (kunci kolom, tampil?)."""
+        out = []
+        for v in range(len(self.columns)):
+            i = self.header_.logicalIndex(v)
+            out.append((self.columns[i].key, not self.isColumnHidden(i)))
+        return out
+
+    def apply_layout(self, state: list[tuple[str, bool]]) -> None:
+        """Terapkan urutan & tampil/sembunyi sekaligus (kolom pertama selalu tampil)."""
+        keys = [c.key for c in self.columns]
+        newly_shown = []
+        for target, (key, vis) in enumerate(state):
+            logical = keys.index(key)
+            self.header_.moveSection(self.header_.visualIndex(logical), target)
+            if logical == 0:
+                vis = True
+            if vis and self.isColumnHidden(logical):
+                newly_shown.append(logical)
+            self.setColumnHidden(logical, not vis)
+        for col in newly_shown:
+            self.resizeColumnToContents(col)
+            self.setColumnWidth(col, max(self.columnWidth(col) + 14, 110))
+        self.filter_row.adjust()
+        self.save_state()
+
+    def edit_columns(self, parent) -> bool:
+        """Dialog Kolom: ceklis tampil, seret / tombol Naik-Turun untuk urutan."""
+        dlg = ColumnDialog(parent, self)
+        return dlg.exec() == QDialog.DialogCode.Accepted
 
     def set_column_visible(self, col: int, on: bool) -> None:
         self.setColumnHidden(col, not on)
@@ -297,3 +316,89 @@ class DataTable(QTableView):
                 logical = keys.index(key)
                 self.header_.moveSection(self.header_.visualIndex(logical), target)
 
+
+
+class ColumnDialog(QDialog):
+    """Pengaturan kolom: ceklis = tampil, seret baris atau pakai Naik/Turun untuk mengatur urutan."""
+
+    def __init__(self, parent, table: DataTable):
+        super().__init__(parent)
+        from .widgets import button, label, primary
+
+        self.table = table
+        self.setWindowTitle("Atur kolom")
+        self.setMinimumSize(380, 520)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(22, 20, 22, 18)
+        v.setSpacing(12)
+        v.addWidget(label("Atur kolom", "h2", wrap=False))
+        v.addWidget(label("Centang untuk menampilkan kolom. Seret baris atau gunakan Naik/Turun untuk mengatur urutan.", "muted"))
+        row = QHBoxLayout()
+        self.list = QListWidget()
+        self.list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.list.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        row.addWidget(self.list, 1)
+        side = QVBoxLayout()
+        up, down = button("Naik"), button("Turun")
+        up.clicked.connect(lambda: self._move(-1))
+        down.clicked.connect(lambda: self._move(1))
+        side.addWidget(up)
+        side.addWidget(down)
+        side.addStretch(1)
+        row.addLayout(side)
+        v.addLayout(row, 1)
+        titles = {c.key: c.title for c in table.columns}
+        self._fill([(k, vis) for k, vis in table.layout_state()], titles)
+        self.titles = titles
+        foot = QHBoxLayout()
+        reset = button("Kembalikan bawaan")
+        reset.clicked.connect(self._reset)
+        foot.addWidget(reset)
+        foot.addStretch(1)
+        box = QDialogButtonBox()
+        ok = primary("Terapkan")
+        box.addButton(ok, QDialogButtonBox.ButtonRole.AcceptRole)
+        box.addButton("Batal", QDialogButtonBox.ButtonRole.RejectRole)
+        box.accepted.connect(self._apply)
+        box.rejected.connect(self.reject)
+        foot.addWidget(box)
+        v.addLayout(foot)
+
+    def _fill(self, state, titles) -> None:
+        self.list.clear()
+        first_key = self.table.columns[0].key
+        for key, vis in state:
+            it = QListWidgetItem(titles[key])
+            it.setData(Qt.ItemDataRole.UserRole, key)
+            flags = it.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsDragEnabled
+            if key == first_key:  # kolom kunci selalu tampil
+                flags &= ~Qt.ItemFlag.ItemIsUserCheckable
+                vis = True
+            it.setFlags(flags)
+            it.setCheckState(Qt.CheckState.Checked if vis else Qt.CheckState.Unchecked)
+            self.list.addItem(it)
+        self.list.setCurrentRow(0)
+
+    def _move(self, d: int) -> None:
+        r = self.list.currentRow()
+        t = r + d
+        if r < 0 or not 0 <= t < self.list.count():
+            return
+        it = self.list.takeItem(r)
+        self.list.insertItem(t, it)
+        self.list.setCurrentRow(t)
+
+    def state(self) -> list[tuple[str, bool]]:
+        out = []
+        for i in range(self.list.count()):
+            it = self.list.item(i)
+            out.append((it.data(Qt.ItemDataRole.UserRole), it.checkState() == Qt.CheckState.Checked))
+        return out
+
+    def _reset(self) -> None:
+        self._fill([(c.key, c.visible) for c in self.table.columns], self.titles)
+
+    def _apply(self) -> None:
+        self.table.apply_layout(self.state())
+        self.accept()

@@ -152,8 +152,7 @@ class AssetListView(QWidget):
         self.sel_info.setText(f"{n} dipilih · {base}" if n > 1 else base)
 
     def _columns(self) -> None:
-        menu = self.table.column_menu(self)
-        menu.exec(self.cols_btn.mapToGlobal(self.cols_btn.rect().bottomLeft()))
+        self.table.edit_columns(self)
 
     def _open_current(self) -> None:
         aid = self.table.current_data()
