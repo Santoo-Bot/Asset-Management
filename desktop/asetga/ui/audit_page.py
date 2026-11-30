@@ -30,7 +30,6 @@ class AuditPage(QWidget):
         self.table = Table(["Waktu", "Oleh", "Jenis", "Aksi", "Ringkasan", "Perubahan (lama → baru)"], bold_first=False, filters=True,
                            empty_text="Belum ada catatan", empty_icon="audit")
         self.table.setWordWrap(True)
-        self.table.max_col_width = 460
         self.panel = TablePanel(self.table, "catatan", left=[self.search, self.type])
         self.info = label("", "small", wrap=False)
         self.more = button("Muat lebih banyak")

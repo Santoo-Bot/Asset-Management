@@ -190,7 +190,7 @@ class StockPage(QWidget):
         self.ctx = ctx
         v = page_layout(self)
         self.count = label("", "subtitle", wrap=False)
-        self.search = search_field("Cari kode, nama, atau scan barcode lalu Enter")
+        self.search = search_field("Cari atau scan barcode, lalu Enter")
         self.search.setMinimumWidth(340)
         self.search.returnPressed.connect(self._enter)
         self.add_btn = primary("Tambah barang", "tambah")

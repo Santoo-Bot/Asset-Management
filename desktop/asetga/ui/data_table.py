@@ -434,7 +434,11 @@ class Table(DataTable):
             self.proxy.sort(-1)
         self.fit_columns()
         if self.wordWrap():
-            self.resizeRowsToContents()
+            # Tinggi baris mengikuti jumlah baris teks (mis. "Perubahan" di audit log) agar tidak ada yang terpotong.
+            lh = self.fontMetrics().lineSpacing()
+            for r in range(self.proxy.rowCount()):
+                n = max((len((self.proxy.index(r, c).data() or "").split("\n")) for c in range(len(self.columns))), default=1)
+                self.setRowHeight(r, max(42, n * lh + 18))
         if keep is not None:
             for r in range(self.proxy.rowCount()):
                 if self.row_data(r) == keep:

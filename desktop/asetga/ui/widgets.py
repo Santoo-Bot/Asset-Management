@@ -489,7 +489,7 @@ class _Delegate(QStyledItemDelegate):
             align = int(raw) if raw else int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             rect = option.rect.adjusted(12, 0, -12, 0)
             lines = text.split("\n")
-            if self.table.wordWrap() and (len(lines) > 1 or option.fontMetrics.horizontalAdvance(text) > rect.width()):
+            if len(lines) > 1 and self.table.wordWrap():
                 painter.drawText(rect, align | int(Qt.TextFlag.TextWordWrap), text)
             else:
                 painter.drawText(rect, align,
