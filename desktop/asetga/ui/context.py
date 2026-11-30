@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings
 
+from ..core.settings import SettingsService
 from ..core.assets import AssetService
 from ..core.audit import AuditLog
 from ..core.db import DB_NAME, Database
@@ -41,6 +42,7 @@ class AppContext:
         self.excel = ExcelService(self.assets, self.masters)
         self.ops = OperationService(self.db, self.session, self.audit)
         self.stock = StockService(self.db, self.session, self.audit)
+        self.settings = SettingsService(self.db, self.session)
 
     def cleanup_photos(self) -> int:
         """Foto yatim (tidak dirujuk data) dibersihkan saat aplikasi dibuka, sama dengan Android."""

@@ -393,3 +393,22 @@ def test_kode_aset_otomatis_tanpa_prefix():
     assert calc.format_asset_code("", 2026, 1) == "2026-001"
     assert calc.format_asset_code("it", 2024, 7) == "IT-2024-007"  # kode lama tetap bisa dibaca
     assert calc.next_sequence("", 2026, ["2026-001", "2026-004", "IT-2026-009", "2025-010"]) == 5
+
+
+def test_pengaturan_residu_default_dan_nama_perusahaan(env, loc):
+    from asetga.core.settings import SettingsService
+
+    s = SettingsService(env.db, env.session)
+    s.set_company_name("  PT BCA Life  ")
+    assert s.company_name() == "PT BCA Life"
+    assert s.set_default_residual_percent("12,5") == 12.5
+    assert env.db.setting("default_residual_percent") == "12.5"  # format sama dengan Android (Double.toString)
+    with pytest.raises(AppError) as e:
+        s.set_default_residual_percent("100")
+    assert "residualPercent" in e.value.fields
+    with pytest.raises(AppError):
+        s.set_default_residual_percent("abc")
+    # Residu default dipakai penyusutan kategori yang tidak mengatur residu sendiri.
+    aid = env.assets.save(AssetInput(name="Laptop", category_id=env.category(), acquisition_date=dt.date(2024, 1, 15),
+                                     acquisition_cost=10_000_000, location_id=loc), qr_same_as_code=True)
+    assert env.assets.detail(aid).residual_percent == 12.5

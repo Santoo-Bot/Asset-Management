@@ -291,5 +291,12 @@ class ExcelTest {
         assertTrue(xml.contains("&quot;Baik,Rusak&quot;"))
         assertEquals("Kondisi", ImportColumn.CONDITION.header)
         assertEquals(listOf("Kode Aset*", "Kode QR*", "Nama Aset*"), ImportColumn.entries.take(3).map { it.templateHeader })
+        // Urutan sama dengan desktop (30/11/2026).
+        assertEquals(
+            listOf("Garansi s/d (dd/mm/yyyy)", "Kelengkapan (pisahkan dengan koma)", "Kondisi* (Baik,Rusak)", "Catatan",
+                "Status* (pilih dari master Status)", "Lokasi*"),
+            ImportColumn.entries.subList(7, 13).map { it.templateHeader },
+        )
+        assertEquals("Berita Acara Serah Terima", ImportColumn.entries.last().templateHeader)
     }
 }

@@ -153,7 +153,7 @@ class Shell(QWidget):
             ("Backup & restore", "backup", self.backup, lambda r: r.can_manage_master),
             ("Pengguna", "pengguna", self.users, lambda r: r.can_manage_users),
             ("Audit log", "audit", self.audit, lambda r: True),
-            ("Akun & tampilan", "akun", self.account, lambda r: True),
+            ("Akun & pengaturan", "akun", self.account, lambda r: True),
         ]
         for _, _, page, _ in self.pages:
             self.stack.addWidget(page)

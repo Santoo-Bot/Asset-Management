@@ -12,6 +12,7 @@ import kotlin.math.roundToLong
 
 /** Kolom template import aset, berurutan sesuai template. [templateHeader] = teks judul kolom di Excel. */
 enum class ImportColumn(val templateHeader: String, val required: Boolean = false) {
+    // Urutan sesuai permintaan pengguna 30/11/2026 (sama dengan desktop). Import mencocokkan lewat nama judul, bukan posisi.
     CODE("Kode Aset*", true),
     QR("Kode QR*", true),
     NAME("Nama Aset*", true),
@@ -19,14 +20,16 @@ enum class ImportColumn(val templateHeader: String, val required: Boolean = fals
     SERIAL("No. Seri"),
     ACQ_DATE("Tgl Perolehan (dd/mm/yyyy)*", true),
     COST("Harga Perolehan*", true),
+    WARRANTY("Garansi s/d (dd/mm/yyyy)"),
+    ACCESSORIES("Kelengkapan (pisahkan dengan koma)"),
+    CONDITION("Kondisi* (Baik,Rusak)", true),
+    NOTES("Catatan"),
+    STATUS("Status* (pilih dari master Status)", true),
     LOCATION("Lokasi*", true),
+    USER_LOCATION("Pengguna / Detail Lokasi"),
     DIVISION("Divisi"),
     DEPARTMENT("Departemen"),
-    CONDITION("Kondisi* (Baik,Rusak)", true),
-    STATUS("Status* (pilih dari master Status)", true),
-    WARRANTY("Garansi s/d (dd/mm/yyyy)"),
-    NOTES("Catatan"),
-    USER_LOCATION("Pengguna / Detail Lokasi"),
+    VENDOR("Vendor"),
     PR("Nomor PR"),
     PO("Nomor PO"),
     GR("Nomor GR"),
@@ -34,9 +37,7 @@ enum class ImportColumn(val templateHeader: String, val required: Boolean = fals
     MEMO_NO("Nomor Memo"),
     MEMO_DATE("Tanggal Memo (dd/mm/yyyy)"),
     FOLLOW_UP("Tindak Lanjut"),
-    HANDOVER("Berita Acara Serah Terima"),
-    ACCESSORIES("Kelengkapan (pisahkan dengan koma)"),
-    VENDOR("Vendor");
+    HANDOVER("Berita Acara Serah Terima");
 
     /** Nama kolom tanpa tanda wajib & keterangan, mis. "Kondisi". */
     val header: String get() = templateHeader.replace("*", "").substringBefore("(").trim()
