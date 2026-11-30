@@ -20,6 +20,7 @@ from .backup_page import BackupPage
 from .dashboard_page import DashboardPage
 from .insurance_page import InsurancePage
 from .masters_page import MastersPage
+from .opname_page import OpnamePage
 from .scan_page import ScanPage
 from .services_page import ServicesPage
 from .stock_page import StockPage
@@ -139,6 +140,7 @@ class Shell(QWidget):
         self.stock = StockPage(ctx)
         self.services = ServicesPage(ctx)
         self.insurance = InsurancePage(ctx)
+        self.opname = OpnamePage(ctx)
         self.masters = MastersPage(ctx)
         self.backup = BackupPage(ctx)
         self.users = UsersPage(ctx)
@@ -151,6 +153,7 @@ class Shell(QWidget):
             ("Scan", "scan", self.scan, lambda r: True),
             ("Stok", "stok", self.stock, lambda r: True),
             ("Servis", "servis", self.services, lambda r: True),
+            ("Stock opname", "opname", self.opname, lambda r: True),
             ("Asuransi", "asuransi", self.insurance, lambda r: True),
             ("Master data", "master", self.masters, lambda r: True),
             ("Backup & restore", "backup", self.backup, lambda r: r.can_manage_master),

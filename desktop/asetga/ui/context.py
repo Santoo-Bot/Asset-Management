@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QSettings
 
 from ..core.insurance import InsuranceService
+from ..core.opname import OpnameService
 from ..core.settings import SettingsService
 from ..core.assets import AssetService
 from ..core.audit import AuditLog
@@ -45,6 +46,7 @@ class AppContext:
         self.stock = StockService(self.db, self.session, self.audit)
         self.settings = SettingsService(self.db, self.session)
         self.insurance = InsuranceService(self.db, self.session, self.audit)
+        self.opname = OpnameService(self.db, self.session, self.audit)
 
     def cleanup_photos(self) -> int:
         """Foto yatim (tidak dirujuk data) dibersihkan saat aplikasi dibuka, sama dengan Android."""

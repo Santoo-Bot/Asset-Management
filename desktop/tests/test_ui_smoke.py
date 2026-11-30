@@ -60,7 +60,7 @@ def test_alur_lengkap_tahap_1(win, app):
     # Semua menu bisa dibuka.
     for row in range(win.shell.nav.count()):
         win.shell.nav.setCurrentRow(row)
-    assert win.shell.nav.count() == 11
+    assert win.shell.nav.count() == 12
 
     # Master data: setiap dialog bisa dibuat; simpan lokasi & divisi/departemen.
     for t in MasterType:
@@ -414,3 +414,50 @@ def test_asuransi_desktop(win, app, monkeypatch):
     assert win.shell.stack.currentWidget() is page and page.stack.currentWidget() is det
     win.shell.nav.setCurrentRow(names.index("Dashboard"))
     win.shell.dashboard.refresh()
+
+
+def test_stock_opname_desktop(win, app, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+
+    from asetga.core.assets import AssetInput
+    from asetga.core.models import MasterType, Role
+    from asetga.ui.opname_page import CheckDialog, OpnameImportDialog, SessionDialog
+
+    monkeypatch.setattr(QDialog, "exec", lambda self: 0)
+    ctx = win.ctx
+    ctx.users.create("admin", "Admin GA", Role.ADMIN, "Rahasia123")
+    win.login.username.setText("admin")
+    win.login.pw.setText("Rahasia123")
+    win.login._login()
+    loc = ctx.masters.save_location("", "Kantor Pusat", None)
+    cat = next(c["id"] for c in ctx.masters.list(MasterType.CATEGORY) if c["codePrefix"] == "IT")
+    a1 = ctx.assets.save(AssetInput(code="A-1", name="Laptop", category_id=cat, acquisition_date=dt.date(2024, 1, 15),
+                                    acquisition_cost=1, location_id=loc), qr_same_as_code=True)
+    names = [win.shell.nav.item(i).toolTip() for i in range(win.shell.nav.count())]
+    win.shell.nav.setCurrentRow(names.index("Stock opname"))
+    page = win.shell.opname
+    d = SessionDialog(win, ctx)
+    d.name.setText("Opname Uji")
+    d._submit()
+    assert d.result() == QDialog.DialogCode.Accepted, d.banner.text()
+    page.open_session(d.saved_id)
+    det = page.detail
+    ctx.opname.add_assets(d.saved_id, [a1])
+    p = ctx.opname.preview_import(d.saved_id, [["Kode Aset"], ["A-1"], ["X"]])
+    OpnameImportDialog(win, p).close()
+    det.render()
+    assert det.table.model_.rowCount() == 1
+    det.scan.setText("a-1")
+    det._scan()
+    assert ctx.opname.get(d.saved_id).found == 1
+    det.scan.setText("TIDAK-ADA")
+    det._scan()
+    assert not det.feedback.isHidden()
+    it = ctx.opname.items(d.saved_id)[0]
+    CheckDialog(win, it, False).close()
+    det.grab()
+    ctx.opname.finish(d.saved_id)
+    det.render()
+    assert det.scan.isHidden() and det.finish_btn.isHidden()
+    page.show_list()
+    assert page.list.table.model_.rowCount() == 1

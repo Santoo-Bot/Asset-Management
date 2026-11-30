@@ -80,6 +80,15 @@ def seed(ctx) -> None:
     p2 = ctx.insurance.save_policy(PolicyInput(policy_number="KB-2025-0456", type_id=kb, insurer_id=ins, start_date=today - dt.timedelta(days=345),
                                                end_date=today + dt.timedelta(days=20), premium=6_200_000))
     ctx.insurance.add_assets(p2, [ids[4]])
+    from asetga.core.models import AssetCondition as _C
+
+    sid = ctx.opname.create("Opname Kantor Pusat Q4", today, "Cek akhir tahun")
+    ctx.opname.add_assets(sid, [ids[0], ids[1], ids[3], ids[6], ids[7], ids[9]])
+    for code_id in (ids[0], ids[1], ids[3]):
+        ctx.opname.scan(sid, ctx.assets.get_row(code_id)["code"])
+    ctx.opname.scan(sid, ctx.assets.get_row(ids[2])["code"])
+    it = next(i for i in ctx.opname.items(sid) if i["assetId"] == ids[3])
+    ctx.opname.update_item(sid, it["id"], True, _C.RUSAK, "Laci macet")
     ctx.session.logout()
 
 
@@ -134,6 +143,10 @@ def main(out: str) -> None:
     win.shell.insurance.open_policy(win.shell.insurance.list.table.row_data(0))
     shot("28-asuransi-polis")
     win.shell.insurance.show_list()
+    nav.setCurrentRow(names.index("Stock opname"))
+    win.shell.opname.open_session(win.shell.opname.list.table.row_data(0))
+    shot("29-opname-sesi")
+    win.shell.opname.show_list()
     nav.setCurrentRow(names.index("Aset"))
     t.clearSelection()
     pop = t.edit_columns(win.shell.assets.list.cols_btn)

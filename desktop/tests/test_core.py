@@ -461,3 +461,55 @@ def test_asuransi_polis_aset_upload_dan_hapus(env, loc, tmp_path):
     assert ins.save_policy(PolicyInput(policy_number="P-002", type_id=t, insurer_id=r, start_date=dt.date(2026, 1, 1),
                                        end_date=dt.date(2027, 6, 30)))
     assert [x.status for x in ins.policies()] == [STATUS_ACTIVE]
+
+
+def test_stock_opname_alur_lengkap(env, loc, tmp_path):
+    from asetga.core.excel import read_first_sheet
+    from asetga.core.models import AssetCondition
+    from asetga.core.opname import OpnameService, write_report, write_template
+
+    op = OpnameService(env.db, env.session, env.audit)
+    with pytest.raises(AppError):
+        op.create(" ", dt.date(2026, 11, 27))
+    sid = op.create("Opname Q4", dt.date(2026, 11, 27))
+    base = dict(category_id=env.category(), acquisition_date=dt.date(2024, 1, 1), acquisition_cost=1, location_id=loc)
+    a1 = env.assets.save(AssetInput(code="A-1", name="Laptop", **base), qr_same_as_code=True)
+    a2 = env.assets.save(AssetInput(code="A-2", qr_code="QR-2", name="Printer", **base))
+    a3 = env.assets.save(AssetInput(code="A-3", name="Meja", **base), qr_same_as_code=True)
+    wo = env.assets.save(AssetInput(code="A-9", name="Lama", status=WRITE_OFF_ID, disposal_date=dt.date(2025, 1, 1), **base),
+                         qr_same_as_code=True)
+    with pytest.raises(AppError):
+        op.finish(sid)  # belum ada aset
+    r = op.add_assets(sid, [a1, wo])
+    assert (r.added, r.already, r.skipped_write_off) == (1, 0, 1)
+    p = op.preview_import(sid, [["Kode Aset", "Nama"], ["QR-2", "x"], ["A-1", ""], ["A-9", ""], ["X", ""]])
+    assert [x.code for x in p.valid] == ["QR-2", "A-1"] and len(p.invalid) == 2
+    r = op.commit_import(sid, p)
+    assert (r.added, r.already) == (1, 1)
+    # Cek fisik: scan kode QR, ulang, di luar daftar, kode tak dikenal, Write Off.
+    assert op.scan(sid, "qr-2").kind == "found"
+    assert op.scan(sid, "A-2").kind == "already"
+    assert op.scan(sid, "A-3").kind == "outside"
+    assert op.scan(sid, "ZZZ").kind == "unknown"
+    assert op.scan(sid, "zzz").kind == "already"
+    with pytest.raises(AppError):
+        op.scan(sid, "A-9")
+    item1 = next(i for i in op.items(sid) if i["assetId"] == a1)
+    op.update_item(sid, item1["id"], True, AssetCondition.RUSAK, "Layar retak")
+    s = op.get(sid)
+    assert (s.total, s.found, s.damaged, s.outside, s.found_percent) == (2, 2, 1, 2, 100)
+    op.update_item(sid, item1["id"], False, None, "")
+    assert op.get(sid).found == 1
+    write_template(tmp_path / "t.xlsx")
+    op.finish(sid, "Selesai tepat waktu")
+    s = op.get(sid)
+    assert s.is_finished and s.note == "Selesai tepat waktu"
+    with pytest.raises(AppError):
+        op.scan(sid, "A-1")  # sesi selesai tidak bisa diubah
+    out = tmp_path / "lap.xlsx"
+    write_report(op, s, out)
+    assert read_first_sheet(out)[1] == ["Nama sesi", "Opname Q4"]
+    # Hasil opname tidak mengubah data aset.
+    assert env.assets.get_row(a1)["condition"] == "BAIK"
+    op.delete(sid)
+    assert op.get(sid) is None and op.sessions() == []
