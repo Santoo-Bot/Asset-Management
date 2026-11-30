@@ -491,13 +491,14 @@ def test_stock_opname_alur_lengkap(env, loc, tmp_path):
     assert op.scan(sid, "A-2").kind == "already"
     assert op.scan(sid, "A-3").kind == "outside"
     assert op.scan(sid, "ZZZ").kind == "unknown"
-    assert op.scan(sid, "zzz").kind == "already"
+    assert op.scan(sid, "zzz").kind == "unknown"  # tetap ditolak
+    assert all(i["assetId"] for i in op.items(sid))  # kode bukan aset tidak masuk daftar
     with pytest.raises(AppError):
         op.scan(sid, "A-9")
     item1 = next(i for i in op.items(sid) if i["assetId"] == a1)
     op.update_item(sid, item1["id"], True, AssetCondition.RUSAK, "Layar retak")
     s = op.get(sid)
-    assert (s.total, s.found, s.damaged, s.outside, s.found_percent) == (2, 2, 1, 2, 100)
+    assert (s.total, s.found, s.damaged, s.outside, s.found_percent) == (2, 2, 1, 1, 100)
     op.update_item(sid, item1["id"], False, None, "")
     assert op.get(sid).found == 1
     write_template(tmp_path / "t.xlsx")

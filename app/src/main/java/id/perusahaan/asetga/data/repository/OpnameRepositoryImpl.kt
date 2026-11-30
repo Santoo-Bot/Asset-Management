@@ -174,10 +174,8 @@ class OpnameRepositoryImpl @Inject constructor(
                     }
                     else -> OpnameScanOutcome.AlreadyScanned(asset.code, asset.name)
                 }
-            } else if (dao.findUnknownCode(sessionId, clean) != null) {
-                OpnameScanOutcome.AlreadyScanned(clean, "Kode tidak dikenal")
             } else {
-                dao.insertItem(AuditItemEntity(UUID.randomUUID().toString(), sessionId, null, clean, AuditResult.TAK_TERDAFTAR, now, now, now))
+                // Kode bukan aset terdaftar: hanya ditolak dengan pesan, tidak dicatat ke daftar opname.
                 OpnameScanOutcome.Unknown(clean)
             }
         }

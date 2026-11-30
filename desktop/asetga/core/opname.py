@@ -1,7 +1,7 @@
 """Stock opname aset. Aturan sama dengan OpnameRepositoryImpl Android:
 buat sesi → tambah aset (pilih / upload Excel) → cek fisik (scan / tandai, kondisi fisik + catatan) → selesai & laporan Excel.
 - Aset Write Off tidak ikut opname.
-- Hasil scan aset di luar daftar dicatat "Di luar daftar"; kode tidak dikenal juga dicatat.
+- Hasil scan aset di luar daftar dicatat "Di luar daftar"; kode yang bukan aset ditolak dan tidak dicatat.
 - Sesi selesai tidak bisa diubah. Hapus sesi: khusus Admin GA (permanen). Hasil opname tidak mengubah data aset."""
 
 from __future__ import annotations
@@ -137,7 +137,7 @@ class ScanOutcome:
             "found": f"Ditemukan: {self.code} · {self.name}",
             "already": f"Sudah dicek: {self.code} · {self.name}",
             "outside": f"Di luar daftar: {self.code} · {self.name} (dicatat)",
-            "unknown": f"Kode \"{self.code}\" tidak dikenal (dicatat di luar daftar)",
+            "unknown": f"Kode \"{self.code}\" tidak dikenal, tidak ditambahkan ke daftar",
         }.get(self.kind, self.code)
 
 
@@ -313,14 +313,7 @@ class OpnameService:
                                  "syncState = 'PENDING' WHERE id = ?", (a["condition"], now, now, item["id"]))
                     return ScanOutcome("found", a["code"], a["name"])
                 return ScanOutcome("already", a["code"], a["name"])
-            if self.db.one("SELECT id FROM audit_items WHERE sessionId = ? AND assetId IS NULL AND scannedCode = ? COLLATE NOCASE LIMIT 1",
-                           (session_id, clean)):
-                return ScanOutcome("already", clean, "Kode tidak dikenal")
-            self.db.exec(
-                "INSERT INTO audit_items (id, sessionId, assetId, scannedCode, result, scannedAt, createdAt, updatedAt, syncState, "
-                "condition, note) VALUES (?, ?, NULL, ?, 'TAK_TERDAFTAR', ?, ?, ?, 'PENDING', NULL, NULL)",
-                (new_id(), session_id, clean, now, now, now),
-            )
+            # Kode bukan aset terdaftar: hanya ditolak dengan pesan, tidak dicatat ke daftar opname.
             return ScanOutcome("unknown", clean)
 
     def update_item(self, session_id: str, item_id: str, found: bool, condition: AssetCondition | None, note: str | None) -> None:

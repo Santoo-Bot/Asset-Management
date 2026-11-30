@@ -568,7 +568,7 @@ private fun OutcomeBanner(o: OpnameScanOutcome) {
         is OpnameScanOutcome.Found -> Triple("✓ ${o.code} · ${o.name} ditemukan", st.successContainer, st.onSuccessContainer)
         is OpnameScanOutcome.AlreadyScanned -> Triple("${o.code} sudah dicek sebelumnya", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
         is OpnameScanOutcome.NotInList -> Triple("! ${o.code} · ${o.name} tidak ada di daftar sesi ini", st.warningContainer, st.onWarningContainer)
-        is OpnameScanOutcome.Unknown -> Triple("! Kode \"${o.code}\" tidak terdaftar sebagai aset", st.dangerContainer, st.onDangerContainer)
+        is OpnameScanOutcome.Unknown -> Triple("! Kode \"${o.code}\" tidak terdaftar sebagai aset (tidak ditambahkan)", st.dangerContainer, st.onDangerContainer)
         is OpnameScanOutcome.Error -> Triple(o.message, st.dangerContainer, st.onDangerContainer)
     }
     Surface(color = bg, contentColor = fg, modifier = Modifier.fillMaxWidth()) {

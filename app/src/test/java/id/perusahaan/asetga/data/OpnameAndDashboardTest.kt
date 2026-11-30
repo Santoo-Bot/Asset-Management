@@ -90,6 +90,8 @@ class OpnameAndDashboardTest {
         assertTrue(opname.scan(id, "IT-2024-001") is OpnameScanOutcome.AlreadyScanned)
         assertTrue(opname.scan(id, "IT-2024-004") is OpnameScanOutcome.NotInList)
         assertTrue(opname.scan(id, "TIDAK-ADA") is OpnameScanOutcome.Unknown)
+        assertTrue(opname.scan(id, "TIDAK-ADA") is OpnameScanOutcome.Unknown) // tetap ditolak, tidak pernah masuk daftar
+        assertTrue(opname.observeItems(id).first().none { it.assetId == null }) // kode bukan aset tidak dicatat
         val item002 = opname.observeItems(id).first().first { it.assetId == "002" }
         assertTrue(opname.updateItem(id, item002.id, found = true, condition = AssetCondition.RUSAK, note = "Layar retak") is AppResult.Success)
         val found001 = opname.observeItems(id).first().first { it.assetId == "001" }
@@ -99,12 +101,12 @@ class OpnameAndDashboardTest {
         assertEquals(2, s.found)
         assertEquals(1, s.damaged)
         assertEquals(1, s.notFound)
-        assertEquals(2, s.outside)
+        assertEquals(1, s.outside)
         assertEquals(66, s.foundPercent)
 
         // Keluarkan aset dari sesi.
-        val unknown = opname.observeItems(id).first().first { it.assetId == null }
-        assertTrue(opname.removeItem(id, unknown.id) is AppResult.Success)
+        val outsideItem = opname.observeItems(id).first().first { it.result == AuditResult.TAK_TERDAFTAR }
+        assertTrue(opname.removeItem(id, outsideItem.id) is AppResult.Success)
 
         assertTrue(opname.finish(id, "Ruang server terkunci") is AppResult.Success)
         s = opname.observeSession(id).first()!!
@@ -114,7 +116,7 @@ class OpnameAndDashboardTest {
         assertTrue(opname.scan(id, "IT-2024-003") is OpnameScanOutcome.Error)
         assertTrue(opname.addAssets(id, listOf("004")) is AppResult.Failure)
         val results = opname.observeItems(id).first().groupingBy { it.result }.eachCount()
-        assertEquals(mapOf(AuditResult.DITEMUKAN to 2, AuditResult.TIDAK_DITEMUKAN to 1, AuditResult.TAK_TERDAFTAR to 1), results)
+        assertEquals(mapOf(AuditResult.DITEMUKAN to 2, AuditResult.TIDAK_DITEMUKAN to 1), results)
         assertEquals("Layar retak", opname.observeItems(id).first().first { it.assetId == "002" }.note)
     }
 
