@@ -314,3 +314,47 @@ def test_menu_samping_ciutkan_tidak_ikut_ukuran_jendela(win, app):
     assert shell.compact is True
     shell.toggle.click()
     assert shell.compact is False and shell.ctx.pref("sidebar/compact") == "false"
+
+
+def test_tabel_seragam_bilah_pilihan_dan_urut(win, app):
+    from PySide6 import QtCore
+
+    from asetga.ui.data_table import Table, TablePanel, sort_key
+
+    # Kunci urut: tanggal, Rupiah, dan angka diurutkan sesuai nilainya.
+    assert sorted(["Rp 15.000.000", "Rp 300", "Rp 2.100.000"], key=sort_key) == ["Rp 300", "Rp 2.100.000", "Rp 15.000.000"]
+    assert sorted(["29/04/2027", "01/12/2025", "30/11/2026"], key=sort_key) == ["01/12/2025", "30/11/2026", "29/04/2027"]
+
+    t = Table(["Kode", "Harga"], multi=True, filters=True)
+    del_btn = QtWidgets.QPushButton("Hapus")
+    panel = TablePanel(t, "barang", selection_actions=[del_btn])
+    t.set_rows([("b", ["B-02", "Rp 300"]), ("a", ["A-01", "Rp 15.000.000"])], align_right={1})
+    assert t.visible_data() == ["b", "a"]  # urutan asli dipertahankan sampai judul diklik
+    assert panel.count.text() == "2 barang" and panel.bars.currentIndex() == 0
+    t.selectRow(0)
+    assert panel.bars.currentIndex() == 1 and panel.sel_count.text() == "1 dipilih"
+    t.clearSelection()
+    assert panel.bars.currentIndex() == 0
+    t.editors[0].setText("a-0")
+    assert t.visible_data() == ["a"] and panel.count.text() == "1 dari 2 barang" and not panel.clear_btn.isHidden()
+    panel.clear_btn.click()
+    assert t.proxy.rowCount() == 2
+    t.sortByColumn(1, QtCore.Qt.SortOrder.AscendingOrder)
+    assert t.visible_data() == ["b", "a"]
+    panel.grab()
+
+    # Halaman memakai panel yang sama.
+    for page in (win.shell.stock, win.shell.audit, win.shell.users):
+        assert isinstance(page.panel, TablePanel)
+
+
+def test_form_aset_per_bagian(win, app):
+    from asetga.ui.asset_form import AssetFormDialog
+    from asetga.ui.widgets import GridForm
+
+    f = AssetFormDialog(win, win.ctx)
+    assert isinstance(f.form, GridForm)
+    f._submit()  # isian wajib kosong → galat tampil, dialog tetap terbuka
+    assert f.banner.isVisible() or not f.banner.isHidden()
+    f.grab()
+    f.close()

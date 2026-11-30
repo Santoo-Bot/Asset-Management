@@ -15,7 +15,7 @@ from ..core import calc, fmt
 from ..core.models import WRITE_OFF_ID, AppError, AssetCondition, parse_accessories
 from .asset_detail import AssetDetailPage
 from .asset_form import AssetFormDialog
-from .data_table import Column, DataTable
+from .data_table import Column, DataTable, TablePanel
 from .widgets import ask_text, button, card, confirm, error, info, label, notify, page_header, page_layout, primary, run_safely
 
 
@@ -88,43 +88,21 @@ class AssetListView(QWidget):
         self.add_btn.setMenu(add_menu)
         v.addLayout(page_header("Aset", self.subtitle, self.export_btn, self.add_btn))
 
-        box = card("v")
-        bar = QHBoxLayout()
-        bar.setContentsMargins(16, 12, 16, 10)
-        bar.setSpacing(8)
-        self.select_all = button("Pilih semua")
-        self.select_all.clicked.connect(lambda: self.table.selectAll())
         self.label_btn = button("Label QR", icon_name="qr")
         self.label_btn.setToolTip("Buat label QR untuk aset terpilih")
         self.label_btn.clicked.connect(self._labels)
         self.delete_btn = button("Hapus…", danger=True, icon_name="hapus")
         self.delete_btn.setToolTip("Hapus permanen aset terpilih (khusus Admin GA)")
         self.delete_btn.clicked.connect(self._delete)
-        self.sel_info = label("", "small", wrap=False)
-        clear = button("Hapus pencarian")
-        clear.setObjectName("ghost")
-        clear.clicked.connect(lambda: self.table.clear_filters())
-        self.cols_btn = button("Kolom", icon_name="kolom")
-        self.cols_btn.setToolTip("Atur kolom: seret untuk mengurutkan, sakelar untuk menampilkan")
-        self.cols_btn.clicked.connect(self._columns)
-        for b in (self.select_all, self.label_btn, self.delete_btn):
-            bar.addWidget(b)
-        bar.addWidget(self.sel_info)
-        bar.addStretch(1)
-        bar.addWidget(clear)
-        bar.addWidget(self.cols_btn)
-        box.layout().addLayout(bar)
-        self.table = DataTable(asset_columns(self.ctx), self.ctx, "assets/table", "Tidak ada aset yang cocok dengan pencarian")
+        self.table = DataTable(asset_columns(self.ctx), self.ctx, "assets/table", "Tidak ada aset")
+        self.table.empty_icon = "aset"
+        self.table.empty_hint = "Tambah aset manual atau import dari Excel lewat tombol Tambah aset."
         self.table.activated_row.connect(self.page.open_detail)
-        self.table.filtered.connect(self._update_info)
-        self.table.selectionModel().selectionChanged.connect(lambda *_: self._update_info())
-        box.layout().addWidget(self.table.filter_row)
-        box.layout().addWidget(self.table, 1)
-        hint = label("Tip: ketik di kotak Cari… di atas judul kolom untuk menyaring · klik judul untuk mengurutkan · geser judul untuk "
-                     "mengatur urutan · klik dua kali baris untuk membuka detail", "small")
-        hint.setContentsMargins(16, 6, 16, 10)
-        box.layout().addWidget(hint)
-        v.addWidget(box, 1)
+        self.panel = TablePanel(self.table, "aset", selection_actions=[self.label_btn, self.delete_btn],
+                                select_hint="· Enter / klik dua kali untuk membuka detail")
+        self.cols_btn = self.panel.cols_btn
+        self.sel_info = self.panel.count
+        v.addWidget(self.panel, 1)
         QShortcut(QKeySequence.StandardKey.New, self, activated=self._shortcut_add)
         QShortcut(QKeySequence("Return"), self.table, activated=self._open_current)
 
@@ -143,16 +121,6 @@ class AssetListView(QWidget):
         active = len(rows) - len(wo)
         locs = len({r["locationId"] for r in rows if r["status"] != WRITE_OFF_ID})
         self.subtitle.setText(f"{fmt.number(active)} aset aktif · {len(wo)} Write Off · {locs} lokasi")
-
-    def _update_info(self) -> None:
-        n = len(self.table.selected_data())
-        shown = self.table.proxy.rowCount()
-        total = self.table.source.rowCount()
-        base = f"{shown} dari {total} aset" if shown != total else f"{total} aset"
-        self.sel_info.setText(f"{n} dipilih · {base}" if n > 1 else base)
-
-    def _columns(self) -> None:
-        self.table.edit_columns(self.cols_btn)
 
     def _open_current(self) -> None:
         aid = self.table.current_data()

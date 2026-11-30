@@ -11,7 +11,8 @@ from ..core import fmt
 from .asset_detail import AssetDetailDialog
 from .stock_page import ItemDetailDialog
 from . import icons, theme
-from .widgets import Banner, Table, card, label, page_header, page_layout, primary
+from .data_table import Table, TablePanel
+from .widgets import Banner, card, label, page_header, page_layout, primary
 
 
 class ScanPage(QWidget):
@@ -49,15 +50,12 @@ class ScanPage(QWidget):
         self.banner = Banner()
         b.addWidget(self.banner)
         v.addWidget(box)
-        hist = card("v", (0, 0, 0, 0))
-        hh = QHBoxLayout()
-        hh.setContentsMargins(16, 14, 16, 6)
-        hh.addWidget(label("Hasil scan terakhir", "h2", wrap=False))
-        hist.layout().addLayout(hh)
-        self.history = Table(["Waktu", "Kode", "Hasil"], empty_text="Belum ada scan pada sesi ini")
+        self.history = Table(["Waktu", "Kode", "Hasil"], empty_text="Belum ada scan pada sesi ini", empty_icon="scan",
+                             empty_hint="Hasil scan akan muncul di sini. Klik dua kali untuk membuka lagi.")
         self.history.activated_row.connect(self._reopen)
-        hist.layout().addWidget(self.history, 1)
-        v.addWidget(hist, 1)
+        title = label("Hasil scan terakhir", "h2", wrap=False)
+        self.hist_panel = TablePanel(self.history, "scan", left=[title], columns=False)
+        v.addWidget(self.hist_panel, 1)
         self._log: list[tuple[tuple[str, str] | None, list[str]]] = []
 
     def on_show(self) -> None:
@@ -70,8 +68,6 @@ class ScanPage(QWidget):
         self._log.insert(0, (target, [_dt.datetime.now().strftime("%H:%M:%S"), code, result]))
         del self._log[50:]
         self.history.set_rows([(t, cells) for t, cells in self._log])
-        self.history.setColumnWidth(0, 80)
-        self.history.setColumnWidth(1, 200)
 
     def _lookup(self) -> None:
         code = self.input.text().strip()

@@ -3,6 +3,7 @@ kolom bisa dipilih (ceklis), lebar kolom mengikuti isi sehingga tidak ada teks t
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Callable
 
@@ -10,7 +11,7 @@ from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, QSortFilterProx
 from PySide6.QtGui import QColor, QPainter, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QAbstractItemView, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
-    QListWidgetItem, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate, QTableView, QVBoxLayout, QWidget,
+    QListWidgetItem, QPushButton, QSizePolicy, QStackedWidget, QStyle, QStyledItemDelegate, QTableView, QVBoxLayout, QWidget,
 )
 
 from . import theme
@@ -115,6 +116,10 @@ class DataTable(QTableView):
         self.chip_columns = {i for i, c in enumerate(columns) if c.chip}
         self.bold_first = True
         self.write_off_name: str | None = None
+        self.empty_hint = ""
+        self.empty_icon = "kosong"
+        self.max_col_width: int | None = None
+        self.filters_enabled = True
         self.source = QStandardItemModel(0, len(columns))
         self.source.setHorizontalHeaderLabels([c.title.upper() for c in columns])
         self.proxy = _Proxy()
@@ -194,9 +199,11 @@ class DataTable(QTableView):
         fm = QFontMetrics(f)
         extra = 44 if column in self.chip_columns else 28
         n = min(self.proxy.rowCount(), 3000)
-        widest = max((fm.horizontalAdvance(self.proxy.index(r, column).data() or "") for r in range(n)), default=0)
+        widest = max((max((fm.horizontalAdvance(line) for line in (self.proxy.index(r, column).data() or "").split("\n")), default=0)
+                      for r in range(n)), default=0)
         head = fm.horizontalAdvance(self.columns[column].title.upper()) + 30
-        return max(widest + extra, head)
+        w = max(widest + extra, head)
+        return min(w, self.max_col_width) if self.max_col_width else w
 
     def _filter(self, col: int, text: str) -> None:
         self.proxy.set_filter(col, text)
@@ -231,14 +238,11 @@ class DataTable(QTableView):
 
     def paintEvent(self, event):  # noqa: N802 - nama dari Qt
         super().paintEvent(event)
-        if self.proxy.rowCount() == 0 and self.empty_text:
-            from PySide6.QtGui import QColor, QPainter
-
-            p = QPainter(self.viewport())
-            p.setPen(QColor(theme.c()["muted"]))
-            p.drawText(self.viewport().rect().adjusted(0, 24, 0, 0), int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop),
-                       self.empty_text)
-            p.end()
+        if self.proxy.rowCount() == 0:
+            if self.proxy.filters:
+                paint_empty(self.viewport(), "cari", "Tidak ada yang cocok", "Ubah kata pencarian atau klik Hapus pencarian.")
+            elif self.empty_text:
+                paint_empty(self.viewport(), self.empty_icon, self.empty_text, self.empty_hint)
 
     # ------------------------------------------------------------ kolom
     def layout_state(self) -> list[tuple[str, bool]]:
@@ -317,6 +321,240 @@ class DataTable(QTableView):
                 logical = keys.index(key)
                 self.header_.moveSection(self.header_.visualIndex(logical), target)
 
+
+
+def paint_empty(viewport, icon_name: str, title: str, hint: str = "") -> None:
+    """Tampilan kosong: ikon dalam lingkaran lembut, judul, dan petunjuk singkat."""
+    from PySide6.QtGui import QFont
+
+    from . import icons
+
+    k = theme.c()
+    p = QPainter(viewport)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    r = viewport.rect()
+    top = min(56, max(16, r.height() // 6))
+    d = 64
+    circle = QRectF(r.center().x() - d / 2, r.top() + top, d, d)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(k["primary_soft"]))
+    p.drawEllipse(circle)
+    pm = icons.icon(icon_name if icon_name in icons.PATHS else "kosong", theme.PRIMARY, 28, 2.0).pixmap(28, 28)
+    p.drawPixmap(int(circle.center().x() - 14), int(circle.center().y() - 14), pm)
+    f = QFont(viewport.font())
+    f.setPointSizeF(f.pointSizeF() + 1.5)
+    f.setWeight(QFont.Weight.DemiBold)
+    p.setFont(f)
+    p.setPen(QColor(k["text"]))
+    w = max(120, min(440, r.width() - 32))
+    tr = QRect(int(r.center().x() - w / 2), int(circle.bottom() + 14), w, 26)
+    p.drawText(tr, int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter), title)
+    if hint:
+        p.setFont(viewport.font())
+        p.setPen(QColor(k["muted"]))
+        hr = QRect(tr.left(), tr.bottom() + 4, w, 60)
+        p.drawText(hr, int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap), hint)
+    p.end()
+
+
+_MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "mei", "jun", "jul", "agu", "sep", "okt", "nov", "des"], 1)}
+_RE_DMY = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})")
+_RE_DTEXT = re.compile(r"^(\d{1,2}) ([A-Za-z]{3}) (\d{4})(?: (\d{2}):(\d{2}))?")
+_RE_NUM = re.compile(r"^[+−-]?\s*(?:Rp\s*)?(\d[\d.]*)(?:,(\d+))?")
+
+
+def sort_key(text: str) -> str:
+    """Kunci urut otomatis untuk teks sel: tanggal (dd/mm/yyyy, "5 Jan 2025 10:00"), angka/Rupiah, atau teks biasa."""
+    t = (text or "").strip()
+    m = _RE_DMY.match(t)
+    if m:
+        return f"1|{int(m[3]):04d}{int(m[2]):02d}{int(m[1]):02d}"
+    m = _RE_DTEXT.match(t)
+    if m and m[2].lower() in _MONTHS:
+        return f"1|{int(m[3]):04d}{_MONTHS[m[2].lower()]:02d}{int(m[1]):02d}{m[4] or '00'}{m[5] or '00'}"
+    m = _RE_NUM.match(t)
+    if m and (not t[:1].isalpha() or t.startswith("Rp")):
+        whole = int(m[1].replace(".", "") or 0)
+        return f"0|{whole:020d}.{(m[2] or '0'):<6}"
+    return "2|" + t.lower()
+
+
+class Table(DataTable):
+    """Tabel sederhana (judul kolom + daftar sel) dengan tampilan & fitur yang sama seperti tabel Aset:
+    urut lewat judul, cari per kolom (bila [filters]), lebar kolom mengikuti isi. Data baris di UserRole kolom pertama."""
+
+    current_changed = Signal(object)
+
+    def __init__(self, headers: list[str], multi: bool = False, chips: set[int] | None = None, empty_text: str = "Belum ada data",
+                 bold_first: bool = True, empty_hint: str = "", empty_icon: str = "kosong", filters: bool = False):
+        cols = [Column(f"c{i}", h, (lambda cells, i=i: cells[i])) for i, h in enumerate(headers)]
+        super().__init__(cols, None, "", empty_text)
+        self.chip_columns = set(chips or ())
+        self.bold_first = bold_first
+        self.empty_hint = empty_hint
+        self.empty_icon = empty_icon
+        self.filters_enabled = filters
+        self.model_ = self.source
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection if multi
+                              else QAbstractItemView.SelectionMode.SingleSelection)
+        self.header_.setStretchLastSection(True)
+        self.header_.setSectionsMovable(filters)
+        self.header_.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)  # urutan asli sampai judul diklik
+
+    def currentChanged(self, current, previous):  # noqa: N802 - nama dari Qt
+        super().currentChanged(current, previous)
+        if current.isValid():
+            self.current_changed.emit(self.row_data(current.row()))
+
+    def set_rows(self, rows, muted=None, align_right: set[int] | None = None) -> None:  # type: ignore[override]
+        from PySide6.QtGui import QBrush
+
+        keep = self.current_data()
+        right = align_right or set()
+        sort_col, order = self.header_.sortIndicatorSection(), self.header_.sortIndicatorOrder()
+        self.setSortingEnabled(False)
+        self.source.setRowCount(0)
+        gray = QBrush(QColor(theme.c()["muted"]))
+        for data, cells in rows:
+            items = []
+            for i, text in enumerate(cells):
+                it = QStandardItem(text)
+                it.setData(sort_key(text), SORT_ROLE)
+                if i in right:
+                    it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                if muted and muted(data):
+                    it.setForeground(gray)
+                items.append(it)
+            items[0].setData(data, Qt.ItemDataRole.UserRole)
+            self.source.appendRow(items)
+        self.setSortingEnabled(True)
+        if 0 <= sort_col < len(self.columns):
+            self.sortByColumn(sort_col, order)
+        else:
+            self.proxy.sort(-1)
+        self.fit_columns()
+        if self.wordWrap():
+            self.resizeRowsToContents()
+        if keep is not None:
+            for r in range(self.proxy.rowCount()):
+                if self.row_data(r) == keep:
+                    self.selectRow(r)
+                    break
+        self.filtered.emit()
+
+    def set_widths(self, widths: list[int]) -> None:
+        for i, w in enumerate(widths):
+            self.setColumnWidth(i, max(w, self.columnWidth(i)))
+
+
+class TablePanel(QFrame):
+    """Kartu tabel seragam untuk semua halaman:
+    - bilah atas: [kiri] + jumlah data … Hapus pencarian (bila ada) · [kanan] · Kolom
+    - bilah pilihan (muncul saat baris dipilih): "N dipilih" + aksi + Pilih semua / Batal pilih
+    - baris cari per kolom, tabel, dan [footer]."""
+
+    def __init__(self, table: DataTable, noun: str = "data", left=(), right=(), selection_actions=(), columns: bool = True,
+                 framed: bool = True, select_hint: str = ""):
+        super().__init__()
+        from PySide6.QtGui import QKeySequence, QShortcut
+
+        from .widgets import button, label
+
+        self.table = table
+        self.noun = noun
+        self.select_hint = select_hint
+        self.selection_actions = list(selection_actions)
+        if framed:
+            self.setObjectName("card")
+        pad = 16 if framed else 0
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        self.bars = QStackedWidget()
+        self.bars.setFixedHeight(58)
+        # Bilah normal
+        normal = QWidget()
+        h = QHBoxLayout(normal)
+        h.setContentsMargins(pad, 10, pad, 8)
+        h.setSpacing(8)
+        for w in left:
+            h.addWidget(w)
+        self.count = label("", "small", wrap=False)
+        h.addWidget(self.count)
+        h.addStretch(1)
+        self.clear_btn = button("Hapus pencarian")
+        self.clear_btn.setObjectName("ghost")
+        self.clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clear_btn.clicked.connect(table.clear_filters)
+        self.clear_btn.hide()
+        h.addWidget(self.clear_btn)
+        for w in right:
+            h.addWidget(w)
+        self.cols_btn = button("Kolom", icon_name="kolom")
+        self.cols_btn.setToolTip("Atur kolom: seret untuk mengurutkan, sakelar untuk menampilkan")
+        self.cols_btn.clicked.connect(lambda: table.edit_columns(self.cols_btn))
+        self.cols_btn.setVisible(columns)
+        h.addWidget(self.cols_btn)
+        self.bars.addWidget(normal)
+        # Bilah pilihan
+        sel = QWidget()
+        sh = QHBoxLayout(sel)
+        sh.setContentsMargins(pad - 6 if framed else 0, 8, pad - 6 if framed else 0, 6)
+        self.selbar = QFrame()
+        self.selbar.setObjectName("selbar")
+        sb = QHBoxLayout(self.selbar)
+        sb.setContentsMargins(14, 3, 6, 3)
+        sb.setSpacing(6)
+        self.sel_count = label("", None, wrap=False)
+        self.sel_count.setObjectName("selcount")
+        sb.addWidget(self.sel_count)
+        self.sel_hint = label("", "small", wrap=False)
+        sb.addWidget(self.sel_hint)
+        sb.addStretch(1)
+        for b in self.selection_actions:
+            sb.addWidget(b)
+        multi = table.selectionMode() == QAbstractItemView.SelectionMode.ExtendedSelection
+        self.all_btn = button("Pilih semua")
+        self.all_btn.setObjectName("ghost")
+        self.all_btn.clicked.connect(table.selectAll)
+        self.all_btn.setVisible(multi)
+        sb.addWidget(self.all_btn)
+        self.cancel_btn = button("Batal pilih")
+        self.cancel_btn.setObjectName("ghost")
+        self.cancel_btn.setToolTip("Batalkan pilihan (Esc)")
+        self.cancel_btn.clicked.connect(table.clearSelection)
+        sb.addWidget(self.cancel_btn)
+        sh.addWidget(self.selbar)
+        self.bars.addWidget(sel)
+        v.addWidget(self.bars)
+        if table.filters_enabled:
+            v.addWidget(table.filter_row)
+        v.addWidget(table, 1)
+        self.footer = QHBoxLayout()
+        self.footer.setContentsMargins(pad, 0, pad, 0)
+        v.addLayout(self.footer)
+        self.use_selbar = bool(self.selection_actions) or multi
+        table.filtered.connect(self.update_bar)
+        table.selectionModel().selectionChanged.connect(lambda *_: self.update_bar())
+        esc = QShortcut(QKeySequence("Escape"), table, activated=table.clearSelection)
+        esc.setContext(Qt.ShortcutContext.WidgetShortcut)  # hanya saat tabel fokus (tidak bentrok dengan Esc lain)
+        table.horizontalHeader().setToolTip("Klik judul untuk mengurutkan · seret judul untuk memindahkan kolom")
+        self.update_bar()
+
+    def update_bar(self) -> None:
+        t = self.table
+        shown, total = t.proxy.rowCount(), t.source.rowCount()
+        self.count.setText(f"{shown} dari {total} {self.noun}" if shown != total else f"{total} {self.noun}")
+        self.clear_btn.setVisible(bool(t.proxy.filters))
+        n = len(t.selected_data())
+        if n and self.use_selbar:
+            self.sel_count.setText(f"{n} dipilih")
+            self.sel_hint.setText(self.select_hint if n == 1 else "")
+            self.all_btn.setText(f"Pilih semua ({shown})")
+            self.all_btn.setEnabled(n < shown)
+            self.bars.setCurrentIndex(1)
+        else:
+            self.bars.setCurrentIndex(0)
 
 
 class _ColumnRowDelegate(QStyledItemDelegate):

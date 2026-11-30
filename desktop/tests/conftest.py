@@ -1,10 +1,12 @@
 import datetime as dt
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ.setdefault("ASETGA_NO_ANIM", "1")
 
 from asetga.core.assets import AssetService  # noqa: E402
 from asetga.core.audit import AuditLog  # noqa: E402

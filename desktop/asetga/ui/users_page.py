@@ -6,7 +6,8 @@ from PySide6.QtWidgets import QCheckBox, QDialog, QHBoxLayout, QLineEdit, QWidge
 
 from ..core.models import Role
 from ..core.users import FIELD_FULL_NAME, FIELD_PASSWORD, FIELD_USERNAME
-from .widgets import Combo, FormDialog, Table, button, card, confirm, confirm_password, label, notify, page_header, page_layout, primary, run_safely
+from .data_table import Table, TablePanel
+from .widgets import Combo, FormDialog, button, card, confirm, confirm_password, label, notify, page_header, page_layout, primary, run_safely
 
 
 def _pw() -> QLineEdit:
@@ -73,18 +74,13 @@ class UsersPage(QWidget):
         delete.clicked.connect(self._delete)
         self.count = label("", "subtitle", wrap=False)
         v.addLayout(page_header("Pengguna", self.count, add))
-        box = card("v")
-        bar = QHBoxLayout()
-        bar.setContentsMargins(16, 12, 16, 10)
-        bar.addWidget(label("Admin GA: semua · Staf GA: tambah/ubah data · Viewer: hanya melihat", "small", wrap=False))
-        bar.addStretch(1)
-        for b in (delete, reset, edit):
-            bar.addWidget(b)
-        box.layout().addLayout(bar)
-        self.table = Table(["Nama", "Username", "Peran", "Status"], chips={2, 3})
+        self.table = Table(["Nama", "Username", "Peran", "Status"], chips={2, 3}, filters=True, empty_icon="pengguna",
+                           empty_text="Belum ada pengguna")
         self.table.activated_row.connect(lambda _: self._edit())
-        box.layout().addWidget(self.table, 1)
-        v.addWidget(box, 1)
+        role_hint = label("Admin GA: semua · Staf GA: tambah/ubah data · Viewer: hanya melihat", "small", wrap=False)
+        self.panel = TablePanel(self.table, "pengguna", left=[role_hint], selection_actions=[edit, reset, delete],
+                                select_hint="· klik dua kali untuk mengubah")
+        v.addWidget(self.panel, 1)
 
     def on_show(self) -> None:
         self.refresh()
@@ -93,9 +89,6 @@ class UsersPage(QWidget):
         self.table.set_rows([(u, [u.full_name, "@" + u.username, u.role.label, "Aktif" if u.is_active else "Nonaktif"])
                              for u in self.ctx.users.all()], muted=lambda u: not u.is_active)
         self.count.setText(f"{self.table.model_.rowCount()} pengguna")
-        self.table.setColumnWidth(0, 240)
-        self.table.setColumnWidth(1, 160)
-        self.table.setColumnWidth(2, 120)
 
     def _add(self) -> None:
         if UserDialog(self, self.ctx).exec() == QDialog.DialogCode.Accepted:

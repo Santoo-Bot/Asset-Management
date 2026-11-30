@@ -73,6 +73,7 @@ def seed(ctx) -> None:
 
 def main(out: str) -> None:
     os.environ["ASETGA_DATA_DIR"] = tempfile.mkdtemp()
+    os.environ["ASETGA_NO_ANIM"] = "1"
     from PySide6.QtWidgets import QApplication
 
     app = QApplication(sys.argv)
@@ -121,7 +122,7 @@ def main(out: str) -> None:
     from asetga.ui.asset_form import AssetFormDialog
 
     f = AssetFormDialog(win, ctx, ids[0])
-    f.resize(680, 820)
+    f.resize(900, 780)
     f.show()
     shot("22-form-aset", f)
     f.close()

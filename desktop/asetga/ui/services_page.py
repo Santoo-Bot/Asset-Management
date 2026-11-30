@@ -8,7 +8,8 @@ from PySide6.QtWidgets import QHBoxLayout, QTabWidget, QVBoxLayout, QWidget
 from ..core import fmt
 from .asset_detail import AssetDetailDialog
 from .operation_dialogs import service_cells
-from .widgets import Combo, Table, button, card, error, label, notify, page_header, page_layout, search_field
+from .data_table import Table, TablePanel
+from .widgets import Combo, button, card, error, label, notify, page_header, page_layout, search_field
 
 STATUSES = ["Terlambat", "Jatuh tempo", "Terjadwal"]
 
@@ -23,37 +24,33 @@ class ServicesPage(QWidget):
         export.clicked.connect(self._export)
         v.addLayout(page_header("Servis", label("Catat servis baru dari halaman detail aset (tombol Catat servis)", "subtitle", wrap=False),
                                 export))
-        box = card("v", (16, 8, 16, 0))
+        box = card("v", (18, 10, 18, 4))
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         self.tabs.tabBar().setDrawBase(False)
         # Jadwal
-        sched = QWidget()
-        sv = QVBoxLayout(sched)
-        sv.setContentsMargins(0, 10, 0, 0)
-        row = QHBoxLayout()
         self.status = Combo("Semua status")
-        self.status.set_items([(s, s) for s in STATUSES])
+        self.status.set_items([(x, x) for x in STATUSES])
+        self.status.setMinimumWidth(170)
         self.status.currentIndexChanged.connect(lambda _: self.refresh())
-        row.addWidget(self.status)
-        row.addStretch(1)
-        sv.addLayout(row)
-        self.sched = Table(["Kode aset", "Nama aset", "Servis terakhir", "Jatuh tempo", "Status"], chips={4},
-                           empty_text="Belum ada jadwal servis. Isi jadwal berikutnya saat mencatat servis.")
+        self.sched = Table(["Kode aset", "Nama aset", "Servis terakhir", "Jatuh tempo", "Status"], chips={4}, filters=True,
+                           empty_text="Belum ada jadwal servis", empty_icon="servis",
+                           empty_hint="Isi tanggal servis berikutnya saat mencatat servis di halaman detail aset.")
         self.sched.activated_row.connect(self._open_asset)
-        sv.addWidget(self.sched, 1)
-        self.tabs.addTab(sched, "Jadwal")
+        self.sched_panel = TablePanel(self.sched, "jadwal", left=[self.status], framed=False,
+                                      select_hint="· klik dua kali untuk membuka aset")
+        self.tabs.addTab(self.sched_panel, "Jadwal")
         # Riwayat
-        hist = QWidget()
-        hv = QVBoxLayout(hist)
-        hv.setContentsMargins(0, 10, 0, 0)
         self.search = search_field("Cari aset, vendor, deskripsi")
-        hv.addWidget(self.search)
-        self.hist = Table(["Kode aset", "Nama aset", "Tanggal", "Jenis", "Vendor", "Biaya", "Deskripsi", "Berikutnya"],
-                          empty_text="Belum ada catatan servis")
+        self.search.setMinimumWidth(280)
+        self.search.setMaximumWidth(400)
+        self.hist = Table(["Kode aset", "Nama aset", "Tanggal", "Jenis", "Vendor", "Biaya", "Deskripsi", "Berikutnya"], filters=True,
+                          empty_text="Belum ada catatan servis", empty_icon="servis",
+                          empty_hint="Catat servis dari halaman detail aset (tombol Catat servis).")
         self.hist.activated_row.connect(self._open_asset)
-        hv.addWidget(self.hist, 1)
-        self.tabs.addTab(hist, "Riwayat")
+        self.hist_panel = TablePanel(self.hist, "catatan", left=[self.search], framed=False,
+                                     select_hint="· klik dua kali untuk membuka aset")
+        self.tabs.addTab(self.hist_panel, "Riwayat")
         self.tabs.currentChanged.connect(lambda _: self.refresh())
         box.layout().addWidget(self.tabs, 1)
         v.addWidget(box, 1)
@@ -72,12 +69,8 @@ class ServicesPage(QWidget):
                              fmt.date_numeric(fmt.from_epoch_day(r["nextServiceDate"])), st]) for r, st in rows],
             muted=None,
         )
-        for i, w in enumerate((120, 240, 110, 110)):
-            self.sched.setColumnWidth(i, w)
         self.hist.set_rows([(s["assetId"], [s["assetCode"], s["assetName"], *service_cells(s)]) for s in self.ctx.ops.services(self.search.text())],
                            align_right={5})
-        for i, w in enumerate((120, 200, 90, 80, 130, 110, 220)):
-            self.hist.setColumnWidth(i, w)
 
     def _export(self) -> None:
         import datetime as _dt

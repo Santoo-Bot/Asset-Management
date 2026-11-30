@@ -41,6 +41,27 @@ class IdleWatcher(QObject):
         return False
 
 
+def fade_in(w: QWidget, ms: int = 180) -> None:
+    """Transisi halus saat berpindah halaman (efek dilepas lagi setelah selesai)."""
+    from PySide6.QtCore import QEasingCurve, QPropertyAnimation
+    from PySide6.QtWidgets import QGraphicsOpacityEffect
+
+    import os
+
+    if not w.isVisible() or os.environ.get("ASETGA_NO_ANIM"):
+        return
+    eff = QGraphicsOpacityEffect(w)
+    eff.setOpacity(0.0)
+    w.setGraphicsEffect(eff)
+    anim = QPropertyAnimation(eff, b"opacity", w)
+    anim.setDuration(ms)
+    anim.setStartValue(0.0)
+    anim.setEndValue(1.0)
+    anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+    anim.finished.connect(lambda: w.setGraphicsEffect(None))
+    anim.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+
+
 class Shell(QWidget):
     """Menu samping berikon + halaman. Menu mengikuti peran pengguna."""
 
@@ -204,6 +225,7 @@ class Shell(QWidget):
             page = self.visible[row][2]
             self.stack.setCurrentWidget(page)
             page.on_show()
+            fade_in(page)
 
 
 class MainWindow(QMainWindow):

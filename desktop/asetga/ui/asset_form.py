@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLine
 from ..core import assets as A
 from ..core.assets import AssetInput
 from ..core.models import WRITE_OFF_ID, AssetCondition, MasterType
-from .widgets import Combo, DateField, FormDialog, MoneyField, button
+from .widgets import Combo, DateField, FormDialog, GridForm, MoneyField, button
 
 IMAGE_FILTER = "Gambar (*.jpg *.jpeg *.png *.bmp *.webp *.heic);;Semua file (*)"
 
@@ -42,7 +42,7 @@ class PhotoBox(QWidget):
         self.preview = QLabel("Belum ada foto")
         self.preview.setFixedSize(140, 140)
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setStyleSheet("border: 1px dashed #9AA6B4; border-radius: 8px;")
+        self.preview.setObjectName("photoDrop")
         h.addWidget(self.preview)
         v = QVBoxLayout()
         choose = button("Pilih foto…")
@@ -85,30 +85,37 @@ class AssetFormDialog(FormDialog):
         self.ctx = ctx
         self.original = ctx.assets.get(asset_id) if asset_id else None
         self.saved_id: str | None = None
-        self.setMinimumSize(640, 640)
+        self.setMinimumSize(820, 600)
+        self.resize(900, 780)
 
-        # Form panjang → dibungkus scroll.
+        # Form panjang → per bagian (kartu), dua kolom, dibungkus scroll; tombol Simpan selalu terlihat di bawah.
         self.body.removeWidget(self.form)
+        self.form.deleteLater()
+        self.form = GridForm(2)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(self.form)
+        self.form.scroll = scroll
         self.body.insertWidget(2, scroll, 1)
 
         f = self.form
         m = ctx.masters
-        self.photo = f.add("Foto", PhotoBox(ctx))
-        f.add_section("Identitas")
-        self.code = f.add("Kode aset", QLineEdit(), A.FIELD_CODE, "Kosongkan untuk dibuat otomatis (PREFIX-TAHUN-NNN)")
-        self.qr_same = QCheckBox("Kode QR sama dengan kode aset")
+        f.add_section("Foto & identitas")
+        self.photo = f.add("", PhotoBox(ctx), span=2)
+        self.code = f.add("Kode aset", QLineEdit(), A.FIELD_CODE, "Kosongkan untuk dibuat otomatis")
+        self.qr_same = QCheckBox("Sama dengan kode aset")
         self.qr = QLineEdit()
+        self.qr.setPlaceholderText("Kode QR")
         qr_box = QWidget()
         qv = QVBoxLayout(qr_box)
         qv.setContentsMargins(0, 0, 0, 0)
-        qv.addWidget(self.qr_same)
+        qv.setSpacing(6)
         qv.addWidget(self.qr)
+        qv.addWidget(self.qr_same)
         self.qr_same.toggled.connect(lambda on: self.qr.setEnabled(not on))
         f.add("Kode QR", qr_box, A.FIELD_QR)
-        self.name = f.add("Nama aset", QLineEdit(), A.FIELD_NAME)
+        self.name = f.add("Nama aset", QLineEdit(), A.FIELD_NAME, span=2)
         self.category = f.add("Kategori", Combo(), A.FIELD_CATEGORY)
         self.category.set_items([(c["name"], c["id"]) for c in m.list(MasterType.CATEGORY)])
         self.serial = f.add("No. seri", QLineEdit())
@@ -116,7 +123,7 @@ class AssetFormDialog(FormDialog):
         self.condition.set_items([(c.label, c.name) for c in AssetCondition])
         self.status = f.add("Status", Combo(), A.FIELD_STATUS)
         self.status.set_items([(s["name"], s["id"]) for s in m.list(MasterType.STATUS)])
-        self.accessories = f.add("Kelengkapan", QLineEdit(), hint="Pisahkan dengan koma, mis. Charger, Tas laptop")
+        self.accessories = f.add("Kelengkapan", QLineEdit(), hint="Pisahkan dengan koma, mis. Charger, Tas laptop", span=2)
 
         f.add_section("Penempatan")
         self.location = f.add("Lokasi", Combo(), A.FIELD_LOCATION)
@@ -130,21 +137,28 @@ class AssetFormDialog(FormDialog):
         self.department.currentIndexChanged.connect(self._department_changed)
         self.division.currentIndexChanged.connect(self._division_changed)
 
-        f.add_section("Pembelian")
+        f.add_section("Nilai & garansi")
         self.acq_date = f.add("Tgl perolehan", DateField(), A.FIELD_ACQ_DATE)
         self.cost = f.add("Harga perolehan (Rp)", MoneyField(), A.FIELD_COST)
         self.vendor = f.add("Vendor", Combo("— Tidak diisi —"))
         self.vendor.set_items([(x["name"], x["id"]) for x in m.list(MasterType.VENDOR)])
         self.warranty = f.add("Garansi s/d", DateField(optional=True), A.FIELD_WARRANTY)
+
+        f.add_section("Pengadaan")
         self.pr = f.add("Nomor PR", QLineEdit())
         self.po = f.add("Nomor PO", QLineEdit())
         self.gr = f.add("Nomor GR", QLineEdit())
         self.requester = f.add("Pemohon pembelian", QLineEdit())
+
+        f.add_section("Memo & serah terima")
         self.memo_no = f.add("Nomor memo", QLineEdit())
         self.memo_date = f.add("Tanggal memo", DateField(optional=True))
-        self.follow_up = f.add("Tindak lanjut", QLineEdit())
-        self.handover = f.add("Berita acara serah terima", QLineEdit())
-        self.notes = f.add("Catatan", _text(multiline=True))
+        self.handover = f.add("Berita acara serah terima", QLineEdit(), span=2)
+        self.follow_up = f.add("Tindak lanjut", QLineEdit(), span=2)
+
+        f.add_section("Catatan")
+        self.notes = f.add("", _text(multiline=True), span=2)
+        f.finish()
 
         self._load()
 

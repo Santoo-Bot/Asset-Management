@@ -8,7 +8,7 @@ from typing import Callable
 from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
+    QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
     QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QStyledItemDelegate, QTableView, QVBoxLayout,
     QWidget,
 )
@@ -237,6 +237,93 @@ class Form(QWidget):
             w.style().polish(w)
 
 
+class GridForm(QWidget):
+    """Form modern: dikelompokkan per bagian (kartu), judul isian di atas kotak isian, [columns] kolom per baris.
+    API sama dengan Form (add, add_section, set_errors)."""
+
+    def __init__(self, columns: int = 2):
+        super().__init__()
+        self.columns = columns
+        self.v = QVBoxLayout(self)
+        self.v.setContentsMargins(0, 0, 6, 0)
+        self.v.setSpacing(14)
+        self._grid: QGridLayout | None = None
+        self._pos = 0
+        self._errors: dict[str, QLabel] = {}
+        self._widgets: dict[str, QWidget] = {}
+        self.scroll = None  # diisi pemanggil agar galat pertama bisa digulir ke tampilan
+
+    def add_section(self, text: str, hint: str = "") -> None:
+        box = QFrame()
+        box.setObjectName("formSection")
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(18, 14, 18, 16)
+        lay.setSpacing(10)
+        if text:
+            head = QLabel(text)
+            head.setObjectName("formSectionTitle")
+            lay.addWidget(head)
+        if hint:
+            lay.addWidget(label(hint, "small"))
+        g = QGridLayout()
+        g.setHorizontalSpacing(16)
+        g.setVerticalSpacing(12)
+        for c in range(self.columns):
+            g.setColumnStretch(c, 1)
+        lay.addLayout(g)
+        self.v.addWidget(box)
+        self._grid = g
+        self._pos = 0
+
+    def add(self, text: str, widget: QWidget, key: str | None = None, hint: str | None = None, span: int = 1) -> QWidget:
+        if self._grid is None:
+            self.add_section("")
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(5)
+        if text:
+            cap = QLabel(text)
+            cap.setObjectName("fieldLabel")
+            v.addWidget(cap)
+        v.addWidget(widget)
+        if hint:
+            v.addWidget(label(hint, "small"))
+        if key:
+            err = label("", "error")
+            err.hide()
+            v.addWidget(err)
+            self._errors[key] = err
+            self._widgets[key] = widget
+        span = max(1, min(span, self.columns))
+        col = self._pos % self.columns
+        if col + span > self.columns:  # tidak muat di baris ini → baris baru
+            self._pos += self.columns - col
+            col = 0
+        row = self._pos // self.columns
+        self._grid.addWidget(box, row, col, 1, span, Qt.AlignmentFlag.AlignTop)
+        self._pos += span
+        return widget
+
+    def finish(self) -> None:
+        self.v.addStretch(1)
+
+    def set_errors(self, errors: dict[str, str]) -> None:
+        first = None
+        for key, lb in self._errors.items():
+            msg = errors.get(key)
+            lb.setText(msg or "")
+            lb.setVisible(bool(msg))
+            w = self._widgets[key]
+            w.setProperty("invalid", bool(msg))
+            w.style().unpolish(w)
+            w.style().polish(w)
+            if msg and first is None:
+                first = w
+        if first is not None and self.scroll is not None:
+            self.scroll.ensureWidgetVisible(first, 40, 60)
+
+
 class FormDialog(QDialog):
     """Dialog form standar: banner galat, isi, tombol Simpan/Batal. Subkelas mengisi [form] dan [save()]."""
 
@@ -402,114 +489,12 @@ class _Delegate(QStyledItemDelegate):
             align = int(raw) if raw else int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             rect = option.rect.adjusted(12, 0, -12, 0)
             lines = text.split("\n")
-            if len(lines) > 1 and self.table.wordWrap():
+            if self.table.wordWrap() and (len(lines) > 1 or option.fontMetrics.horizontalAdvance(text) > rect.width()):
                 painter.drawText(rect, align | int(Qt.TextFlag.TextWordWrap), text)
             else:
                 painter.drawText(rect, align,
                                  option.fontMetrics.elidedText(lines[0], Qt.TextElideMode.ElideRight, rect.width()))
         painter.restore()
-
-
-class Table(QTableView):
-    """Tabel baca-saja bergaya kartu. Data baris disimpan di UserRole kolom pertama.
-    [chips] = indeks kolom yang ditampilkan sebagai chip berwarna (status, kondisi, dll.)."""
-
-    activated_row = Signal(object)
-    current_changed = Signal(object)
-
-    def __init__(self, headers: list[str], multi: bool = False, chips: set[int] | None = None, empty_text: str = "Belum ada data",
-                 bold_first: bool = True):
-        super().__init__()
-        self.chip_columns = chips or set()
-        self.empty_text = empty_text
-        self.bold_first = bold_first
-        self.write_off_name: str | None = None
-        self.model_ = QStandardItemModel(0, len(headers))
-        self.model_.setHorizontalHeaderLabels([h.upper() for h in headers])
-        self.setModel(self.model_)
-        self.setItemDelegate(_Delegate(self))
-        self.setMouseTracking(True)
-        self.setShowGrid(False)
-        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection if multi else QAbstractItemView.SelectionMode.SingleSelection)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.verticalHeader().hide()
-        self.verticalHeader().setDefaultSectionSize(44)
-        hh = self.horizontalHeader()
-        hh.setStretchLastSection(True)
-        hh.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        hh.setHighlightSections(False)
-        self.setWordWrap(False)
-        self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        self.doubleClicked.connect(lambda idx: self.activated_row.emit(self.row_data(idx.row())))
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-
-    def currentChanged(self, current, previous):  # noqa: N802 - nama dari Qt
-        super().currentChanged(current, previous)
-        if current.isValid():
-            self.current_changed.emit(self.row_data(current.row()))
-
-    def paintEvent(self, event):  # noqa: N802 - nama dari Qt
-        super().paintEvent(event)
-        if self.model_.rowCount() == 0 and self.empty_text:
-            from PySide6.QtGui import QColor, QPainter
-
-            from . import theme
-
-            p = QPainter(self.viewport())
-            p.setPen(QColor(theme.c()["muted"]))
-            p.drawText(self.viewport().rect().adjusted(0, 24, 0, 0), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
-                       self.empty_text)
-            p.end()
-
-    def set_rows(self, rows: list[tuple[object, list[str]]], muted: Callable[[object], bool] | None = None,
-                 align_right: set[int] | None = None) -> None:
-        from PySide6.QtGui import QBrush, QColor
-
-        from . import theme
-
-        keep = self.current_data()
-        self.model_.setRowCount(0)
-        right = align_right or set()
-        for data, cells in rows:
-            items = []
-            for i, text in enumerate(cells):
-                it = QStandardItem(text)
-                if i in right:
-                    it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                items.append(it)
-            items[0].setData(data, Qt.ItemDataRole.UserRole)
-            if muted and muted(data):
-                for it in items:
-                    it.setForeground(QBrush(QColor(theme.c()["muted"])))
-            self.model_.appendRow(items)
-        if keep is not None:
-            for r in range(self.model_.rowCount()):
-                if self.row_data(r) == keep:
-                    self.selectRow(r)
-                    break
-
-    def row_data(self, row: int):
-        it = self.model_.item(row, 0)
-        return it.data(Qt.ItemDataRole.UserRole) if it else None
-
-    def selected_data(self) -> list:
-        sm = self.selectionModel()
-        if sm is None:
-            return []
-        rows = sorted({i.row() for i in sm.selectedRows()})
-        return [self.row_data(r) for r in rows]
-
-    def current_data(self):
-        sel = self.selected_data()
-        return sel[0] if sel else None
-
-    def set_widths(self, widths: list[int]) -> None:
-        for i, w in enumerate(widths):
-            self.setColumnWidth(i, w)
 
 
 # ---------------------------------------------------------------- tata letak
@@ -618,12 +603,28 @@ class Toast(QLabel):
         self._timer.timeout.connect(self.hide)
 
     def show_text(self, text: str, ms: int = 2800) -> None:
+        import os
+
+        from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation
+
         self.setText("✓  " + text)
         self.adjustSize()
         host = self.parentWidget()
-        self.move(host.width() - self.width() - 24, host.height() - self.height() - 24)
+        end = QPoint(host.width() - self.width() - 24, host.height() - self.height() - 24)
+        self.move(end + QPoint(0, 16))
         self.raise_()
         self.show()
+        if os.environ.get("ASETGA_NO_ANIM"):
+            self.move(end)
+            self._timer.start(ms)
+            return
+        # Muncul dengan meluncur sedikit ke atas.
+        self._anim = QPropertyAnimation(self, b"pos", self)
+        self._anim.setDuration(220)
+        self._anim.setStartValue(end + QPoint(0, 16))
+        self._anim.setEndValue(end)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.start()
         self._timer.start(ms)
 
 
@@ -645,3 +646,12 @@ def notify(parent, text: str) -> None:
         except RuntimeError:  # jendela sudah ditutup
             pass
     info(parent, text)
+
+
+def __getattr__(name):
+    # Tabel kini satu komponen bersama (data_table.Table); impor lama "from .widgets import Table" tetap jalan.
+    if name == "Table":
+        from .data_table import Table
+
+        return Table
+    raise AttributeError(name)

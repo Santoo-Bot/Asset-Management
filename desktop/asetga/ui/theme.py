@@ -74,6 +74,33 @@ def chip_colors(text: str, write_off_name: str | None = None) -> tuple[str, str]
     return tone(CHIP_TONES.get(key, "purple"))
 
 
+def _chevron(color: str) -> str:
+    """Gambar panah ▾ kecil untuk dropdown (disimpan sebagai PNG sementara agar bisa dipakai stylesheet)."""
+    import tempfile
+    from pathlib import Path
+
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QPainter, QPen, QPixmap, QPolygonF
+
+    path = Path(tempfile.gettempdir()) / f"asetga-chevron-{color.lstrip('#')}.png"
+    if not path.exists():
+        pm = QPixmap(24, 16)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(QColor(color), 2.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.drawPolyline(QPolygonF([QPointF(5, 5), QPointF(12, 11.5), QPointF(19, 5)]))
+        p.end()
+        try:
+            pm.save(str(path), "PNG")
+        except Exception:  # noqa: BLE001 - folder sementara tidak bisa ditulis: tanpa panah
+            return ""
+    return path.as_posix()
+
+
 def apply(app: QApplication, mode: str) -> None:
     global _mode
     _mode = mode
@@ -93,6 +120,7 @@ def apply(app: QApplication, mode: str) -> None:
     ):
         pal.setColor(role, QColor(k[key]))
     app.setPalette(pal)
+    chev = _chevron(k["muted"])
     app.setStyleSheet(f"""
         QMainWindow, QDialog {{ background: {k['bg']}; }}
         QWidget#page {{ background: {k['bg']}; }}
@@ -140,7 +168,10 @@ def apply(app: QApplication, mode: str) -> None:
         QLineEdit:disabled, QDateEdit:disabled {{ color: {k['muted']}; background: {k['surface2']}; }}
         QLineEdit#search {{ border-radius: 10px; padding-left: 8px; min-height: 26px; }}
         QLineEdit[invalid="true"], QComboBox[invalid="true"], QPlainTextEdit[invalid="true"] {{ border: 1px solid {ERROR}; }}
-        QComboBox::drop-down {{ border: none; width: 22px; }}
+        QComboBox {{ padding-right: 28px; }}
+        QComboBox::drop-down {{ border: none; width: 28px; subcontrol-origin: padding; subcontrol-position: center right; }}
+        QComboBox::down-arrow {{ image: url("{chev}"); width: 12px; height: 8px; }}
+        QComboBox:hover {{ border-color: {PRIMARY}; }}
         QComboBox QAbstractItemView {{ background: {k['surface']}; border: 1px solid {k['border']}; selection-background-color: {k['select']};
             selection-color: {k['select_text']}; outline: 0; padding: 4px; }}
         QCheckBox {{ spacing: 8px; }}
@@ -155,9 +186,10 @@ def apply(app: QApplication, mode: str) -> None:
             border-bottom: 2px solid transparent; }}
         QTabBar::tab:selected {{ color: {PRIMARY}; border-bottom: 2px solid {PRIMARY}; font-weight: 600; }}
         QTabBar::tab:hover:!selected {{ color: {k['text']}; }}
-        QGroupBox {{ background: {k['surface']}; border: 1px solid {k['border']}; border-radius: 14px; margin-top: 14px;
-            padding: 16px 14px 12px 14px; font-weight: 600; }}
-        QGroupBox::title {{ subcontrol-origin: margin; left: 14px; padding: 0 4px; color: {k['text']}; }}
+        QGroupBox {{ background: {k['surface']}; border: 1px solid {k['border']}; border-radius: 14px; margin-top: 0px;
+            padding: 46px 18px 16px 18px; font-weight: 700; font-size: 11pt; }}
+        QGroupBox::title {{ subcontrol-origin: padding; subcontrol-position: top left; left: 18px; top: 16px; padding: 0;
+            color: {k['text']}; background: transparent; }}
         QScrollArea {{ background: transparent; border: none; }}
         QScrollArea > QWidget > QWidget {{ background: transparent; }}
         QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
@@ -168,5 +200,21 @@ def apply(app: QApplication, mode: str) -> None:
         QSplitter::handle {{ background: transparent; }}
         QToolTip {{ background: {k['surface']}; color: {k['text']}; border: 1px solid {k['border']}; padding: 4px 8px; }}
         QProgressDialog {{ background: {k['surface']}; }}
-        QLabel#toast {{ background: {k['toast']}; color: #FFFFFF; border-radius: 12px; padding: 12px 18px; }}
+        QLabel#toast {{ background: {k['toast']}; color: #FFFFFF; border-radius: 12px; padding: 12px 18px; font-weight: 600; }}
+        QFrame#selbar {{ background: {k['primary_soft']}; border: 1px solid {PRIMARY}; border-radius: 12px; }}
+        QFrame#selbar QLabel {{ background: transparent; }}
+        QLabel#selcount {{ color: {k['text']}; font-weight: 700; }}
+        QPushButton#ghost:hover {{ background: {k['hover']}; border-radius: 8px; }}
+        QPushButton#ghost:disabled {{ color: {k['muted']}; background: transparent; }}
+        QTableView::item:hover {{ background: {k['hover']}; }}
+        QFrame#formSection {{ background: {k['surface']}; border: 1px solid {k['border']}; border-radius: 14px; }}
+        QFrame#formSection QLabel {{ background: transparent; }}
+        QLabel#formSectionTitle {{ font-size: 11pt; font-weight: 700; color: {k['text']}; }}
+        QLabel#fieldLabel {{ color: {k['muted']}; font-size: 9pt; font-weight: 600; }}
+        QLabel#photoDrop {{ background: {k['photo']}; border: 1px dashed {k['muted']}; border-radius: 12px; color: {k['muted']}; }}
+        QFrame#brandPanel {{ border: none; border-radius: 0; background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+            stop:0 {PRIMARY}, stop:1 #003F7A); }}
+        QFrame#brandPanel QLabel {{ color: #FFFFFF; background: transparent; }}
+        QLabel#brandTitle {{ font-size: 24pt; font-weight: 700; }}
+        QLabel#brandPoint {{ font-size: 10.5pt; color: #DCE9F7; }}
     """)

@@ -15,7 +15,8 @@ from ..core import excel, fmt
 from ..core import stock as S
 from ..core.models import AppError, MasterType, StockTxnType
 from ..core.stock import ItemInput, needs_reorder
-from .widgets import Combo, DateField, FormDialog, Table, button, card, confirm, error, info, label, notify, page_header, page_layout, \
+from .data_table import Table, TablePanel
+from .widgets import Combo, DateField, FormDialog, button, card, confirm, error, info, label, notify, page_header, page_layout, \
     primary, run_safely, search_field
 
 
@@ -134,8 +135,6 @@ class ItemDetailDialog(QDialog):
                        t["note"] or "", t["createdBy"] or "-"])
             for t in self.ctx.stock.txns(self.item_id)
         ], align_right={2})
-        for i, w in enumerate((90, 70, 110, 140, 180)):
-            self.table.setColumnWidth(i, w)
 
     def _txn(self, t: StockTxnType) -> None:
         if TxnDialog(self, self.ctx, self.item_id, t).exec() == QDialog.DialogCode.Accepted:
@@ -204,21 +203,18 @@ class StockPage(QWidget):
         self.export_btn = button("Export", icon_name="export")
         self.export_btn.setToolTip("Export stok & transaksi ke Excel (.xlsx)")
         self.export_btn.clicked.connect(self._export)
-        v.addLayout(page_header("Stok", self.count, self.search, self.export_btn, self.add_btn))
-        box = card("v")
-        bar = QHBoxLayout()
-        bar.setContentsMargins(16, 12, 16, 10)
-        bar.setSpacing(8)
+        v.addLayout(page_header("Stok", self.count, self.export_btn, self.add_btn))
+        self.search.setMinimumWidth(300)
+        self.search.setMaximumWidth(420)
         self.reorder = QCheckBox("Hanya yang perlu reorder")
         self.reorder.toggled.connect(lambda _: self.refresh())
-        bar.addWidget(self.reorder)
-        bar.addStretch(1)
-        box.layout().addLayout(bar)
         self.table = Table(["Kode", "Nama barang", "Stok akhir", "Minimum", "Satuan", "Lokasi simpan", "Barcode", "Status"], chips={7},
-                           empty_text="Belum ada barang. Tambah barang atau import dari Excel.")
+                           empty_text="Belum ada barang", empty_icon="stok", filters=True,
+                           empty_hint="Tambah barang manual atau import dari Excel lewat tombol Tambah barang.")
         self.table.activated_row.connect(self._open)
-        box.layout().addWidget(self.table, 1)
-        v.addWidget(box, 1)
+        self.panel = TablePanel(self.table, "barang", left=[self.search, self.reorder],
+                                select_hint="· Enter / klik dua kali untuk membuka")
+        v.addWidget(self.panel, 1)
         self._t = QTimer(self, singleShot=True, interval=250)
         self._t.timeout.connect(self.refresh)
         self.search.textChanged.connect(lambda _: self._t.start())
@@ -238,8 +234,6 @@ class StockPage(QWidget):
                        "Reorder" if needs_reorder(r["currentStock"], r["minStock"]) else "Aman"])
             for r in rows
         ], align_right={2, 3})
-        for i, w in enumerate((100, 210, 85, 85, 70, 130, 120)):
-            self.table.setColumnWidth(i, w)
         self.count.setText(f"{len(rows)} barang · {self.ctx.stock.reorder_count()} perlu reorder")
 
     def _enter(self) -> None:

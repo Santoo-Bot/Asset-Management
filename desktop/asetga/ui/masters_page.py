@@ -10,7 +10,8 @@ from PySide6.QtWidgets import (
 from ..core import fmt
 from ..core import masters as M
 from ..core.models import WRITE_OFF_ID, MasterType
-from .widgets import Combo, FormDialog, Table, button, card, confirm, info, label, notify, page_header, page_layout, primary, run_safely
+from .data_table import Table, TablePanel
+from .widgets import Combo, FormDialog, button, card, confirm, info, label, notify, page_header, page_layout, primary, run_safely
 
 COLUMNS = {
     MasterType.CATEGORY: ["Nama", "Kode", "Umur ekonomis", "Residu"],
@@ -22,6 +23,19 @@ COLUMNS = {
     MasterType.INSURANCE_TYPE: ["Nama"],
     MasterType.INSURER: ["Nama", "Telepon", "Email", "Alamat"],
     MasterType.STATUS: ["Nama", "Keterangan"],
+}
+
+
+MASTER_HINT = {
+    MasterType.CATEGORY: "Umur ekonomis & residu untuk penyusutan",
+    MasterType.LOCATION: "Tempat aset & barang disimpan",
+    MasterType.DIVISION: "Divisi pemakai aset",
+    MasterType.DEPARTMENT: "Departemen wajib punya divisi",
+    MasterType.VENDOR: "Pemasok aset & jasa servis",
+    MasterType.UNIT: "Satuan barang stok",
+    MasterType.INSURANCE_TYPE: "Jenis pertanggungan asuransi",
+    MasterType.INSURER: "Perusahaan penyedia polis",
+    MasterType.STATUS: "Write Off adalah status sistem (tidak bisa dihapus)",
 }
 
 
@@ -102,29 +116,32 @@ class MasterTab(QFrame):
         self.setObjectName("card")
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
-        bar = QHBoxLayout()
-        bar.setContentsMargins(16, 14, 16, 10)
-        bar.setSpacing(8)
-        head = QVBoxLayout()
-        head.setSpacing(0)
-        head.addWidget(label(t.label, "h2", wrap=False))
-        self.count = label("", "small", wrap=False)
-        head.addWidget(self.count)
-        bar.addLayout(head)
-        bar.addStretch(1)
+        v.setSpacing(0)
+        head = QHBoxLayout()
+        head.setContentsMargins(18, 16, 16, 0)
+        head.setSpacing(8)
+        title = QVBoxLayout()
+        title.setSpacing(0)
+        title.addWidget(label(t.label, "h2", wrap=False))
+        title.addWidget(label(MASTER_HINT.get(t, ""), "small", wrap=False))
+        self.count = label("", "small", wrap=False)  # jumlah data tampil di bilah tabel
+        head.addLayout(title)
+        head.addStretch(1)
         self.add_btn = primary(f"Tambah {t.singular}", "tambah")
         self.add_btn.clicked.connect(self._add)
+        head.addWidget(self.add_btn)
+        v.addLayout(head)
         self.edit_btn = button("Ubah", icon_name="ubah")
         self.edit_btn.clicked.connect(self._edit)
         self.del_btn = button("Hapus", danger=True, icon_name="hapus")
         self.del_btn.clicked.connect(self._delete)
-        bar.addWidget(self.del_btn)
-        bar.addWidget(self.edit_btn)
-        bar.addWidget(self.add_btn)
-        v.addLayout(bar)
-        self.table = Table(COLUMNS[t], empty_text=f"Belum ada data {t.singular}")
+        self.table = Table(COLUMNS[t], empty_text=f"Belum ada data {t.singular}", empty_icon="master", filters=True,
+                           empty_hint=f"Klik Tambah {t.singular} untuk menambahkan.")
         self.table.activated_row.connect(lambda _: self._edit())
-        v.addWidget(self.table, 1)
+        self.panel = TablePanel(self.table, "data", selection_actions=[self.edit_btn, self.del_btn],
+                                select_hint="· klik dua kali untuk mengubah")
+        self.panel.setObjectName("")
+        v.addWidget(self.panel, 1)
 
     def refresh(self) -> None:
         admin = bool(self.ctx.session.role and self.ctx.session.role.can_manage_master)
@@ -132,7 +149,8 @@ class MasterTab(QFrame):
             b.setVisible(admin)
         rows = self.ctx.masters.list(self.t)
         self.table.set_rows([(r, _cells(self.t, r)) for r in rows])
-        self.table.setColumnWidth(0, 260)
+        self.panel.use_selbar = admin
+        self.panel.update_bar()
         self.count.setText(f"{len(rows)} data")
 
     def _add(self) -> None:
