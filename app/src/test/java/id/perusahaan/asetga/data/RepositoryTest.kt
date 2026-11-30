@@ -107,11 +107,15 @@ class RepositoryTest {
 
     @Test fun `admin menambah dan mengubah kategori tercatat di audit log`() = runTest {
         createAdmin()
-        val saved = (master.saveCategory(Category("", "Peralatan Medis", "med", 5, 10.0)) as AppResult.Success).value
-        assertEquals("MED", saved.codePrefix)
+        // Kode prefix tidak diisi pengguna lagi: kolomnya diisi otomatis (id kategori) dan tetap unik.
+        val saved = (master.saveCategory(Category("", "Peralatan Medis", "", 5, 10.0)) as AppResult.Success).value
+        assertEquals(saved.id, saved.codePrefix)
+        val other = (master.saveCategory(Category("", "Peralatan Dapur", "", 4, null)) as AppResult.Success).value
+        assertTrue(other.codePrefix != saved.codePrefix)
+        assertTrue(master.delete(MasterType.CATEGORY, other.id) is AppResult.Success)
 
-        val dup = master.saveCategory(Category("", "Lain", "IT", 4, null)) as AppResult.Failure
-        assertTrue(MasterValidator.FIELD_PREFIX in dup.fieldErrors)
+        val dup = master.saveCategory(Category("", "peralatan medis", "", 4, null)) as AppResult.Failure
+        assertTrue(MasterValidator.FIELD_NAME in dup.fieldErrors)
 
         assertTrue(master.saveCategory(saved.copy(usefulLifeYears = 6)) is AppResult.Success)
         assertTrue(master.delete(MasterType.CATEGORY, saved.id) is AppResult.Success)

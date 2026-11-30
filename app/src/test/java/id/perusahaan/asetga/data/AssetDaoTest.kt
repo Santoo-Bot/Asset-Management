@@ -69,13 +69,13 @@ class AssetDaoTest {
             acquisitionCost = 1_000, locationId = locId, condition = condition, status = status, createdAt = 1, updatedAt = 1,
         )
 
-    @Test fun `kode otomatis berurutan per kategori dan tahun`() = runTest {
+    @Test fun `kode otomatis TAHUN-NNN berurutan per tahun tanpa prefix kategori`() = runTest {
         val a = (repo.save(input("Laptop A")) as AppResult.Success).value
         val b = (repo.save(input("Laptop B")) as AppResult.Success).value
         val c = (repo.save(input("Laptop C", LocalDate.of(2025, 2, 1))) as AppResult.Success).value
-        assertEquals("IT-2024-001", a.code)
-        assertEquals("IT-2024-002", b.code)
-        assertEquals("IT-2025-001", c.code)
+        assertEquals("2024-001", a.code)
+        assertEquals("2024-002", b.code)
+        assertEquals("2025-001", c.code)
     }
 
     @Test fun `kode aset ganda ditolak`() = runTest {

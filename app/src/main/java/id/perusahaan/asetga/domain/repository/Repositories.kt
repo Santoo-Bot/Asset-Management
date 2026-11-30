@@ -144,7 +144,7 @@ interface AssetRepository {
     suspend fun getListItems(ids: List<String>): List<AssetListItem>
     /** Semua id aset yang cocok dengan filter (tanpa paging). */
     suspend fun filteredIds(filter: AssetFilter): List<String>
-    /** Usulan kode otomatis PREFIX-TAHUN-NNN berdasarkan kategori & tahun perolehan. */
+    /** Usulan kode otomatis TAHUN-NNN berdasarkan tahun perolehan (kategori tidak lagi memengaruhi kode). */
     suspend fun suggestCode(categoryId: String, year: Int): String
     suspend fun save(input: AssetInput): AppResult<Asset>
 

@@ -42,7 +42,7 @@ UI hanya bergantung pada interface `domain/repository`.
   **Write Off** = status sistem: tidak bisa dihapus (nama boleh diubah); penyusutan berhenti; tidak ikut dashboard, opname, asuransi.
 - Kondisi aset: `BAIK`, `RUSAK` (enum).
 - Divisi → Departemen (departemen wajib punya divisi; aset mengikuti divisi departemennya).
-- Kode aset `PREFIX-TAHUN-NNN`; Kode QR wajib (boleh sama dengan kode aset); scan cocok dengan kode aset atau kode QR.
+- Kode aset otomatis `TAHUN-NNN` (mis. `2026-001`); sejak 30/11/2026 tanpa prefix kategori. Kolom `categories.codePrefix` tetap ada di skema (unik, wajib) tetapi tidak ditampilkan; kategori baru mengisinya dengan id kategori. Kode lama `PREFIX-TAHUN-NNN` tetap berlaku. Kode QR wajib (boleh sama dengan kode aset); scan cocok dengan kode aset atau kode QR.
 - Kelengkapan aset: teks dipisah koma (`Accessories.normalize`). Vendor aset dari master Vendor.
 - Stock opname: buat sesi → tambah aset (pilih / upload Excel) → cek fisik (scan / tandai, kondisi fisik + catatan) → selesai & laporan Excel. Sesi selesai tidak bisa diubah.
 - Asuransi: tipe & perusahaan asuransi (master), polis, aset per polis (manual / scan / upload).

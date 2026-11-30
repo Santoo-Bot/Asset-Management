@@ -42,7 +42,6 @@ import id.perusahaan.asetga.domain.repository.MasterDataRepository
 import id.perusahaan.asetga.domain.session.SessionManager
 import id.perusahaan.asetga.domain.validation.MasterValidator
 import id.perusahaan.asetga.domain.validation.MasterValidator.FIELD_NAME
-import id.perusahaan.asetga.domain.validation.MasterValidator.FIELD_PREFIX
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -197,29 +196,29 @@ class MasterDataRepositoryImpl @Inject constructor(
 
     override suspend fun saveCategory(category: Category): AppResult<Category> {
         session.denyUnless { it.canManageMaster }?.let { return it }
-        val c = category.copy(name = category.name.trim(), codePrefix = category.codePrefix.trim().uppercase())
+        val c = category.copy(name = category.name.trim())
         val errors = MasterValidator.validateCategory(c).toMutableMap()
         if (FIELD_NAME !in errors && categoryDao.countByName(c.name, c.id) > 0) errors[FIELD_NAME] = "Nama kategori sudah ada"
-        if (FIELD_PREFIX !in errors && categoryDao.countByPrefix(c.codePrefix, c.id) > 0) errors[FIELD_PREFIX] = "Kode sudah dipakai kategori lain"
         if (errors.isNotEmpty()) return invalid(errors)
 
         val now = clock.millis()
         val old = c.id.takeIf { it.isNotEmpty() }?.let { categoryDao.getById(it) }
         return db.withTransaction {
             if (old == null) {
-                val entity = CategoryEntity(newId(), c.name, c.codePrefix, c.usefulLifeYears, c.residualPercent, true, now, now)
+                // Kode prefix tidak dipakai lagi; kolom unik di database diisi id kategori agar tetap unik.
+                val id = newId()
+                val entity = CategoryEntity(id, c.name, id, c.usefulLifeYears, c.residualPercent, true, now, now)
                 categoryDao.insert(entity)
                 audit.log(AuditEntityType.MASTER, entity.id, AuditAction.CREATE, "Kategori ${entity.name} ditambahkan")
                 AppResult.Success(entity.toDomain())
             } else {
                 val entity = old.copy(
-                    name = c.name, codePrefix = c.codePrefix, usefulLifeYears = c.usefulLifeYears,
+                    name = c.name, usefulLifeYears = c.usefulLifeYears,
                     residualPercent = c.residualPercent, updatedAt = now, syncState = SyncState.PENDING,
                 )
                 categoryDao.update(entity)
                 logUpdate("Kategori", entity.id, entity.name) {
                     field("Nama", old.name, entity.name)
-                    field("Kode", old.codePrefix, entity.codePrefix)
                     field("Umur ekonomis (th)", old.usefulLifeYears, entity.usefulLifeYears)
                     field("Residu (%)", old.residualPercent, entity.residualPercent)
                 }

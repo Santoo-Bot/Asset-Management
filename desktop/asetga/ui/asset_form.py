@@ -103,7 +103,7 @@ class AssetFormDialog(FormDialog):
         m = ctx.masters
         f.add_section("Foto & identitas")
         self.photo = f.add("", PhotoBox(ctx), span=2)
-        self.code = f.add("Kode aset", QLineEdit(), A.FIELD_CODE, "Kosongkan untuk dibuat otomatis")
+        self.code = f.add("Kode aset", QLineEdit(), A.FIELD_CODE, "Kosongkan untuk dibuat otomatis (TAHUN-NNN, mis. 2026-001)")
         self.qr_same = QCheckBox("Sama dengan kode aset")
         self.qr = QLineEdit()
         self.qr.setPlaceholderText("Kode QR")

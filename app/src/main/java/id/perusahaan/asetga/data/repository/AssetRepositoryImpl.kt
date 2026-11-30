@@ -114,9 +114,9 @@ class AssetRepositoryImpl @Inject constructor(
         dao.filteredIds(filter.query.trim(), filter.categoryId, filter.locationId, filter.condition?.name, filter.status?.name, filter.divisionId, filter.departmentId, filter.excludeWriteOff)
 
     override suspend fun suggestCode(categoryId: String, year: Int): String {
-        val prefix = categoryDao.getById(categoryId)?.codePrefix ?: "AST"
-        val seq = AssetCodeGenerator.nextSequence(prefix, year, dao.codesStartingWith("$prefix-$year-"))
-        return AssetCodeGenerator.format(prefix, year, seq)
+        // Tanpa prefix kategori (30/11/2026): TAHUN-NNN, nomor urut per tahun untuk semua kategori.
+        val seq = AssetCodeGenerator.nextSequence("", year, dao.codesStartingWith("$year-"))
+        return AssetCodeGenerator.format("", year, seq)
     }
 
     override suspend fun save(input: AssetInput): AppResult<Asset> {

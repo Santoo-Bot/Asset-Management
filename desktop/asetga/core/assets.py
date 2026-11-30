@@ -250,9 +250,9 @@ class AssetService:
         )
 
     def suggest_code(self, category_id: str, year: int) -> str:
-        prefix = self.db.scalar("SELECT codePrefix FROM categories WHERE id = ?", (category_id,)) or "AST"
-        codes = [r[0] for r in self.db.q("SELECT code FROM assets WHERE code LIKE ?", (f"{prefix}-{year}-%",))]
-        return calc.format_asset_code(prefix, year, calc.next_sequence(prefix, year, codes))
+        # Tanpa prefix kategori (30/11/2026): TAHUN-NNN, nomor urut per tahun untuk semua kategori (sama dengan Android).
+        codes = [r[0] for r in self.db.q("SELECT code FROM assets WHERE code LIKE ?", (f"{year}-%",))]
+        return calc.format_asset_code("", year, calc.next_sequence("", year, codes))
 
     def _count_code_or_qr(self, value: str, exclude_id: str) -> int:
         return self.db.scalar(

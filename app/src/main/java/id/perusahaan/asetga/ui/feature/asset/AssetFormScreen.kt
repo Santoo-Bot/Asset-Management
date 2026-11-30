@@ -123,7 +123,7 @@ fun AssetFormScreen(
             SelectField(
                 label = "Kategori", options = options.categories,
                 selected = options.categories.firstOrNull { it.id == input.categoryId },
-                itemLabel = { "${it.name} (${it.codePrefix})" },
+                itemLabel = { it.name },
                 onSelect = { c -> vm.update { it.copy(categoryId = c?.id) } },
                 required = true, error = err[AssetValidator.FIELD_CATEGORY],
             )

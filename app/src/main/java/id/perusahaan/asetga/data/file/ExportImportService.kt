@@ -228,8 +228,8 @@ class ExportImportService @Inject constructor(
         val statuses = statusDao.all()
         val vendors = vendorDao.observeAll(false).first()
         val sample: Map<ImportColumn, Cell> = mapOf(
-            ImportColumn.CODE to text("${cats.firstOrNull()?.codePrefix ?: "IT"}-${LocalDate.now(clock).year}-001"),
-            ImportColumn.QR to text("${cats.firstOrNull()?.codePrefix ?: "IT"}-${LocalDate.now(clock).year}-001"),
+            ImportColumn.CODE to text("${LocalDate.now(clock).year}-001"),
+            ImportColumn.QR to text("${LocalDate.now(clock).year}-001"),
             ImportColumn.NAME to text("Laptop Dell Latitude 5440"),
             ImportColumn.CATEGORY to text(cats.firstOrNull()?.name ?: "Elektronik & IT"),
             ImportColumn.SERIAL to text("SN123456"),
@@ -258,7 +258,7 @@ class ExportImportService @Inject constructor(
         val maxLen = maxOf(cats.size, locs.size, deps.size, divs.size, AssetCondition.entries.size, statuses.size, vendors.size)
         val guide = (0 until maxLen).map { i ->
             listOf(
-                text(cats.getOrNull(i)?.let { "${it.name} (${it.codePrefix})" }), text(locs.getOrNull(i)?.name), text(divs.getOrNull(i)?.name),
+                text(cats.getOrNull(i)?.name), text(locs.getOrNull(i)?.name), text(divs.getOrNull(i)?.name),
                 text(deps.getOrNull(i)?.let { d -> d.name + (d.divisionId?.let(divName::get)?.let { " — Divisi $it" } ?: "") }),
                 text(AssetCondition.entries.getOrNull(i)?.label), text(statuses.getOrNull(i)?.name), text(vendors.getOrNull(i)?.name),
             )

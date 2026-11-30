@@ -165,11 +165,6 @@ private fun MasterEditorSheet(
             when (type) {
                 MasterType.CATEGORY -> {
                     FormTextField(
-                        f.codePrefix, { v -> onChange { it.copy(codePrefix = v.uppercase().filter(Char::isLetter).take(5)) } },
-                        "Kode prefix", required = true, error = e[MasterValidator.FIELD_PREFIX],
-                        supporting = "Dipakai untuk kode aset, mis. IT → IT-2026-001",
-                    )
-                    FormTextField(
                         f.usefulLifeYears, { v -> onChange { it.copy(usefulLifeYears = v.filter(Char::isDigit).take(2)) } },
                         "Umur ekonomis (tahun)", required = true, error = e[MasterValidator.FIELD_LIFE], keyboardType = KeyboardType.Number,
                     )

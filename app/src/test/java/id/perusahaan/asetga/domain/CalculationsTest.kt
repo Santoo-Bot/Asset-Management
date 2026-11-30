@@ -96,5 +96,9 @@ class CalculationsTest {
         val existing = listOf("IT-2024-001", "IT-2024-007", "IT-2023-050", "FUR-2024-099", "IT-2024-ABC")
         assertEquals(8, AssetCodeGenerator.nextSequence("IT", 2024, existing))
         assertEquals(1, AssetCodeGenerator.nextSequence("IT", 2025, existing))
+        // Tanpa prefix (kode baru sejak 30/11/2026): TAHUN-NNN.
+        assertEquals("2026-001", AssetCodeGenerator.format("", 2026, 1))
+        val noPrefix = listOf("2026-001", "2026-004", "IT-2026-009", "2025-010")
+        assertEquals(5, AssetCodeGenerator.nextSequence("", 2026, noPrefix))
     }
 }

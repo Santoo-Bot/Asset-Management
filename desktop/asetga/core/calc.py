@@ -71,13 +71,17 @@ def warranty_status(until: _dt.date | None, today: _dt.date) -> str:
     return "Aktif"
 
 
+def _code_head(prefix: str, year: int) -> str:
+    return f"{year}-" if not prefix.strip() else f"{prefix.upper()}-{year}-"
+
+
 def format_asset_code(prefix: str, year: int, sequence: int) -> str:
-    """PREFIX-TAHUN-NNN, mis. IT-2024-001."""
-    return f"{prefix.upper()}-{year}-{sequence:03d}"
+    """Kode otomatis TAHUN-NNN (mis. 2026-001) bila [prefix] kosong; PREFIX-TAHUN-NNN untuk kode lama."""
+    return f"{_code_head(prefix, year)}{sequence:03d}"
 
 
 def next_sequence(prefix: str, year: int, existing_codes) -> int:
-    head = f"{prefix.upper()}-{year}-"
+    head = _code_head(prefix, year)
     best = 0
     for code in existing_codes:
         c = code.upper()

@@ -40,7 +40,7 @@ class ValidationTest {
     @Test fun `kategori tidak valid`() {
         val errors = MasterValidator.validateCategory(Category("", " ", "it1", 0, 100.0))
         assertEquals(
-            setOf(MasterValidator.FIELD_NAME, MasterValidator.FIELD_PREFIX, MasterValidator.FIELD_LIFE, MasterValidator.FIELD_RESIDUAL),
+            setOf(MasterValidator.FIELD_NAME, MasterValidator.FIELD_LIFE, MasterValidator.FIELD_RESIDUAL),
             errors.keys,
         )
     }

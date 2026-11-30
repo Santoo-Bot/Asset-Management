@@ -14,7 +14,7 @@ from .data_table import Table, TablePanel
 from .widgets import Combo, FormDialog, button, card, confirm, info, label, notify, page_header, page_layout, primary, run_safely
 
 COLUMNS = {
-    MasterType.CATEGORY: ["Nama", "Kode", "Umur ekonomis", "Residu"],
+    MasterType.CATEGORY: ["Nama", "Umur ekonomis", "Residu"],
     MasterType.LOCATION: ["Nama", "Alamat"],
     MasterType.DIVISION: ["Nama"],
     MasterType.DEPARTMENT: ["Nama", "Divisi"],
@@ -42,7 +42,7 @@ MASTER_HINT = {
 def _cells(t: MasterType, r) -> list[str]:
     if t is MasterType.CATEGORY:
         res = "Ikuti pengaturan" if r["residualPercent"] is None else fmt.percent(r["residualPercent"])
-        return [r["name"], r["codePrefix"], f"{r['usefulLifeYears']} th", res]
+        return [r["name"], f"{r['usefulLifeYears']} th", res]
     if t is MasterType.LOCATION:
         return [r["name"], r["address"] or ""]
     if t is MasterType.DEPARTMENT:
@@ -61,8 +61,6 @@ class MasterDialog(FormDialog):
         f = self.form
         self.name = f.add("Nama", QLineEdit(row["name"] if row else ""), M.FIELD_NAME)
         if t is MasterType.CATEGORY:
-            self.prefix = f.add("Kode prefix", QLineEdit(row["codePrefix"] if row else ""), M.FIELD_PREFIX,
-                                "2–5 huruf kapital, dipakai untuk kode aset (mis. IT-2024-001)")
             self.life = QSpinBox()
             self.life.setRange(1, 50)
             self.life.setSuffix(" tahun")
@@ -96,7 +94,7 @@ class MasterDialog(FormDialog):
         name = self.name.text()
         if t is MasterType.CATEGORY:
             res = self.residual.value()
-            m.save_category(rid, name, self.prefix.text(), self.life.value(), None if res < 0 else res)
+            m.save_category(rid, name, self.life.value(), None if res < 0 else res)
         elif t is MasterType.LOCATION:
             m.save_location(rid, name, self.address.text())
         elif t is MasterType.DEPARTMENT:

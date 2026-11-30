@@ -578,9 +578,8 @@ class ExcelService:
         statuses = self._statuses()
         vendors = self.masters.list(MasterType.VENDOR)
         year = fmt.today().year
-        prefix = cats[0]["codePrefix"] if cats else "IT"
         sample = {
-            Col.CODE: f"{prefix}-{year}-001", Col.QR: f"{prefix}-{year}-001", Col.NAME: "Laptop Dell Latitude 5440",
+            Col.CODE: f"{year}-001", Col.QR: f"{year}-001", Col.NAME: "Laptop Dell Latitude 5440",
             Col.CATEGORY: cats[0]["name"] if cats else "Elektronik & IT", Col.SERIAL: "SN123456", Col.ACQ_DATE: "15/01/2024",
             Col.COST: 15_000_000, Col.LOCATION: locs[0]["name"] if locs else "Kantor Pusat",
             Col.DEPARTMENT: deps[0]["name"] if deps else "", Col.CONDITION: AssetCondition.BAIK.label,
@@ -599,7 +598,7 @@ class ExcelService:
         guide = wb.create_sheet("Petunjuk", 1)
         guide.append(["Kategori", "Lokasi", "Divisi", "Departemen (Divisi induk)", "Kondisi", "Status", "Vendor"])
         cols = [
-            [f"{c['name']} ({c['codePrefix']})" for c in cats], [l["name"] for l in locs], [d["name"] for d in divs],
+            [c["name"] for c in cats], [l["name"] for l in locs], [d["name"] for d in divs],
             [d["name"] + (f" — Divisi {d['divisionName']}" if d["divisionName"] else "") for d in deps],
             [c.label for c in AssetCondition], [s["name"] for s in statuses], [v["name"] for v in vendors],
         ]

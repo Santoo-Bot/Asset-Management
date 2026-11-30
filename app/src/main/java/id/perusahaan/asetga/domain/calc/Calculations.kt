@@ -117,14 +117,16 @@ object StockCalc {
     private const val EPS = 1e-9
 }
 
-/** Kode aset: PREFIX-TAHUN-NNN, mis. IT-2024-001. */
+/** Kode aset otomatis: TAHUN-NNN (mis. 2026-001). [prefix] kosong = tanpa prefix; bila diisi: PREFIX-TAHUN-NNN (kode lama). */
 object AssetCodeGenerator {
+    private fun head(prefix: String, year: Int) = if (prefix.isBlank()) "$year-" else "${prefix.uppercase()}-$year-"
+
     fun format(prefix: String, year: Int, sequence: Int): String =
-        "${prefix.uppercase()}-$year-${sequence.toString().padStart(3, '0')}"
+        head(prefix, year) + sequence.toString().padStart(3, '0')
 
     /** Nomor urut berikutnya dari kode yang sudah ada untuk prefix & tahun yang sama. */
     fun nextSequence(prefix: String, year: Int, existingCodes: Collection<String>): Int {
-        val head = "${prefix.uppercase()}-$year-"
+        val head = head(prefix, year)
         val max = existingCodes.asSequence()
             .filter { it.uppercase().startsWith(head) }
             .mapNotNull { it.substring(head.length).toIntOrNull() }

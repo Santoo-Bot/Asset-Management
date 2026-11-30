@@ -184,7 +184,7 @@ class MasterListViewModel @Inject constructor(
                     title = c.name,
                     subtitle = "Umur ekonomis ${c.usefulLifeYears} th · Residu ${Fmt.percent(residual)}" +
                         if (c.residualPercent == null) " (default)" else "",
-                    badge = c.codePrefix,
+                    badge = null,
                     isActive = c.isActive,
                     form = MasterForm(
                         id = c.id, name = c.name, codePrefix = c.codePrefix,

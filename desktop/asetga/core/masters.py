@@ -133,24 +133,19 @@ class MasterService:
                 self._log_update("Status", item_id, name, ChangeSet().field("Nama", old["name"], name))
         return item_id
 
-    def save_category(self, item_id: str, name: str, prefix: str, life_years: int, residual_percent: float | None) -> str:
+    def save_category(self, item_id: str, name: str, life_years: int, residual_percent: float | None) -> str:
+        """Kode prefix tidak diisi pengguna lagi (30/11/2026). Kolom codePrefix (unik, wajib di skema Room) diisi id kategori."""
         self._admin()
-        name, prefix = name.strip(), prefix.strip().upper()
+        name = name.strip()
         errors: dict[str, str] = {}
         if e := validate_name(name):
             errors[FIELD_NAME] = e
-        if not _PREFIX.match(prefix):
-            errors[FIELD_PREFIX] = "Kode 2–5 huruf kapital, mis. IT"
         if not 1 <= life_years <= 50:
             errors[FIELD_LIFE] = "Umur ekonomis 1–50 tahun"
         if residual_percent is not None and not 0.0 <= residual_percent < 100.0:
             errors[FIELD_RESIDUAL] = "Nilai residu 0–99,99%"
         if FIELD_NAME not in errors and self._dup(MasterType.CATEGORY, name, item_id):
             errors[FIELD_NAME] = "Nama kategori sudah ada"
-        if FIELD_PREFIX not in errors and self.db.scalar(
-            "SELECT COUNT(*) FROM categories WHERE codePrefix = ? COLLATE NOCASE AND id != ?", (prefix, item_id or "")
-        ):
-            errors[FIELD_PREFIX] = "Kode sudah dipakai kategori lain"
         if errors:
             raise AppError("Periksa kembali isian", errors)
         now = fmt.now_ms()
@@ -161,17 +156,17 @@ class MasterService:
                 self.db.exec(
                     "INSERT INTO categories (id, name, codePrefix, usefulLifeYears, residualPercent, isActive, createdAt, updatedAt, deletedAt, syncState) "
                     "VALUES (?, ?, ?, ?, ?, 1, ?, ?, NULL, 'PENDING')",
-                    (item_id, name, prefix, life_years, residual_percent, now, now),
+                    (item_id, name, item_id, life_years, residual_percent, now, now),
                 )
                 self.audit.log(AuditEntityType.MASTER, item_id, AuditAction.CREATE, f"Kategori {name} ditambahkan")
             else:
                 self.db.exec(
-                    "UPDATE categories SET name = ?, codePrefix = ?, usefulLifeYears = ?, residualPercent = ?, updatedAt = ?, "
+                    "UPDATE categories SET name = ?, usefulLifeYears = ?, residualPercent = ?, updatedAt = ?, "
                     "syncState = 'PENDING' WHERE id = ?",
-                    (name, prefix, life_years, residual_percent, now, item_id),
+                    (name, life_years, residual_percent, now, item_id),
                 )
                 self._log_update("Kategori", item_id, name, ChangeSet()
-                                 .field("Nama", old["name"], name).field("Kode", old["codePrefix"], prefix)
+                                 .field("Nama", old["name"], name)
                                  .field("Umur ekonomis (th)", old["usefulLifeYears"], life_years)
                                  .field("Residu (%)", old["residualPercent"], residual_percent))
         return item_id

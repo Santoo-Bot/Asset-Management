@@ -92,7 +92,7 @@ def test_alur_lengkap_tahap_1(win, app):
     f._submit()
     assert f.result() == QDialog.DialogCode.Accepted, f.banner.text()
     aid = f.saved_id
-    assert ctx.assets.get_row(aid)["code"] == "IT-2024-001"
+    assert ctx.assets.get_row(aid)["code"] == "2024-001"
 
     # Ubah aset lewat form yang sama.
     e = AssetFormDialog(win, ctx, aid)
@@ -255,7 +255,7 @@ def test_tahap_2_mutasi_servis_stok_label_scan(win, app, monkeypatch):
     det.close()
 
     labels = labels_for_assets(ctx, [aid])
-    assert labels[0].qr.startswith("IT-2024-")
+    assert labels[0].qr.startswith("2024-")
     ld = LabelDialog(win, ctx, labels)
     assert not ld.preview.pixmap().isNull()
     ld.close()

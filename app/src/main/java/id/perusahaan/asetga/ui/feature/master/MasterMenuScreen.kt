@@ -38,7 +38,7 @@ fun MasterType.icon(): ImageVector = when (this) {
 }
 
 private fun MasterType.description(): String = when (this) {
-    MasterType.CATEGORY -> "Kode prefix, umur ekonomis, nilai residu"
+    MasterType.CATEGORY -> "Umur ekonomis, nilai residu"
     MasterType.LOCATION -> "Gedung, lantai, ruangan, gudang"
     MasterType.DIVISION -> "Induk dari beberapa departemen"
     MasterType.DEPARTMENT -> "Unit kerja pemakai aset, berada di bawah divisi"

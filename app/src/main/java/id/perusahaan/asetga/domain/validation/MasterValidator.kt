@@ -6,6 +6,7 @@ import id.perusahaan.asetga.domain.model.Vendor
 /** Validasi murni (tanpa akses database). Kunci map = nama field di form. */
 object MasterValidator {
     const val FIELD_NAME = "name"
+    /** Kode prefix kategori tidak lagi diisi pengguna (30/11/2026); kolomnya tetap ada di database, diisi otomatis. */
     const val FIELD_PREFIX = "codePrefix"
     const val FIELD_LIFE = "usefulLifeYears"
     const val FIELD_RESIDUAL = "residualPercent"
@@ -13,7 +14,6 @@ object MasterValidator {
     const val FIELD_PHONE = "phone"
     const val FIELD_DIVISION = "division"
 
-    private val prefixRegex = Regex("^[A-Z]{2,5}$")
     private val emailRegex = Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
     private val phoneRegex = Regex("^[0-9+()\\-\\s]{6,20}$")
 
@@ -28,7 +28,6 @@ object MasterValidator {
 
     fun validateCategory(c: Category): Map<String, String> = buildMap {
         validateName(c.name)?.let { put(FIELD_NAME, it) }
-        if (!prefixRegex.matches(c.codePrefix)) put(FIELD_PREFIX, "Kode 2–5 huruf kapital, mis. IT")
         if (c.usefulLifeYears !in 1..50) put(FIELD_LIFE, "Umur ekonomis 1–50 tahun")
         validateResidualPercent(c.residualPercent)?.let { put(FIELD_RESIDUAL, it) }
     }

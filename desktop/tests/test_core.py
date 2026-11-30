@@ -173,8 +173,13 @@ def test_departemen_pindah_divisi_ikut_memindahkan_aset(env):
 
 def test_kategori_validasi(env):
     with pytest.raises(AppError) as e:
-        env.masters.save_category("", "Elektronik & IT", "it", 0, 120.0)
-    assert set(e.value.fields) == {"name", "codePrefix", "usefulLifeYears", "residualPercent"}
+        env.masters.save_category("", "Elektronik & IT", 0, 120.0)
+    assert set(e.value.fields) == {"name", "usefulLifeYears", "residualPercent"}
+    # Kode prefix tidak diisi lagi: kolom codePrefix diisi id kategori (tetap unik).
+    a = env.masters.save_category("", "Peralatan Medis", 5, None)
+    b = env.masters.save_category("", "Peralatan Dapur", 4, 10.0)
+    rows = {c["id"]: c for c in env.masters.list(MasterType.CATEGORY)}
+    assert rows[a]["codePrefix"] == a and rows[b]["codePrefix"] == b
 
 
 # ------------------------------------------------------------------ aset
@@ -188,16 +193,16 @@ def test_simpan_aset_kode_otomatis_dan_riwayat_hanya_field_berubah(env, loc):
                                      acquisition_cost=15_000_000, location_id=loc, accessories="Charger, charger , Tas"),
                           qr_same_as_code=True)
     row = env.assets.get_row(aid)
-    assert row["code"] == "IT-2024-001" and row["qrCode"] is None and row["accessories"] == "Charger, Tas"
+    assert row["code"] == "2024-001" and row["qrCode"] is None and row["accessories"] == "Charger, Tas"
     from dataclasses import replace
 
     env.assets.save(replace(env.assets.get(aid), name="Laptop Dell", acquisition_cost=16_000_000))
     log = env.db.one("SELECT * FROM audit_logs WHERE entityId = ? AND action = 'UPDATE'", (aid,))
     assert json.loads(log["changesJson"]) == {"Nama": ["Laptop", "Laptop Dell"], "Harga perolehan": ["Rp 15.000.000", "Rp 16.000.000"]}
-    # Kode berikutnya untuk prefix & tahun yang sama.
+    # Kode berikutnya untuk tahun yang sama (tanpa prefix kategori).
     a2 = env.assets.save(AssetInput(name="Laptop 2", category_id=env.category(), acquisition_date=dt.date(2024, 5, 1),
                                     acquisition_cost=1, location_id=loc), qr_same_as_code=True)
-    assert env.assets.get_row(a2)["code"] == "IT-2024-002"
+    assert env.assets.get_row(a2)["code"] == "2024-002"
 
 
 def test_kode_qr_bentrok_ditolak(env, loc):
@@ -382,3 +387,9 @@ def test_backup_buatan_desktop_untuk_test_android_masih_cocok():
         pytest.skip("repo Android tidak tersedia")
     prepared = backup.prepare_restore(fixture, "passphrase-uji", RoomSchema.load())
     prepared.cleanup()
+
+
+def test_kode_aset_otomatis_tanpa_prefix():
+    assert calc.format_asset_code("", 2026, 1) == "2026-001"
+    assert calc.format_asset_code("it", 2024, 7) == "IT-2024-007"  # kode lama tetap bisa dibaca
+    assert calc.next_sequence("", 2026, ["2026-001", "2026-004", "IT-2026-009", "2025-010"]) == 5
