@@ -32,7 +32,8 @@ UI hanya bergantung pada interface `domain/repository`.
 4. **Audit log atomik**: tulis perubahan data dan catatan audit dalam satu transaksi. Riwayat perubahan hanya mencatat field yang berubah (lama → baru).
 5. Peran diperiksa di UI **dan** repository (`SessionManager.denyUnless`). Admin GA / Staf GA / Viewer.
 6. Tindakan berbahaya (reset data, restore, hapus pengguna, PIN, matikan kunci) minta konfirmasi kata sandi (`ReauthViewModel`).
-7. Kolom baru template import aset **ditambahkan di akhir**; urutan kolom yang ada tidak diubah.
+7. Kolom baru template import aset **ditambahkan di akhir**; urutan kolom yang ada tidak diubah (kecuali pengguna meminta urutan baru, seperti 30/11/2026). Import mencocokkan kolom lewat nama judul.
+11. **Paritas Android ↔ desktop (permintaan pengguna 30/11/2026):** setiap perubahan fitur, aturan, data, template, atau teks di satu platform **otomatis dikerjakan juga di platform lainnya** dalam pekerjaan yang sama (commit Android + `desktop/`), lalu kirim APK dan zip desktop. Tampilan disesuaikan dengan pola masing-masing platform (HP vs laptop), tetapi fungsi dan aturannya sama. Bila perubahan memang hanya cocok untuk satu platform (mis. kamera HP, menu samping laptop), sebutkan ke pengguna. Daftar perbedaan yang masih ada: `konteks-proyek.md` bagian "Perbedaan Android vs desktop".
 8. Galat di dalam bottom sheet/dialog ditampilkan dengan `ErrorBanner` (snackbar tertutup sheet).
 9. Format Indonesia: Rupiah `Rp 1.250.000`, tanggal `dd/MM/yyyy` / "5 Jan 2025" (`util/Fmt`).
 10. **Keystore rilis tidak pernah di-commit.** `app/signing/debug.keystore` sengaja ada di repo (pengecualian di `.gitignore`) agar APK debug bisa di-update tanpa uninstall.
