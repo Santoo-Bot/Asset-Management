@@ -117,6 +117,12 @@ class DashboardPage(QWidget):
         self.damaged.activated_entry.connect(self._open_asset)
         lay.addWidget(self.damaged)
         self.panels.append(p)
+        p, lay = _panel("Polis segera berakhir", "Berakhir ≤30 hari · klik dua kali untuk membuka polis")
+        self.policies = EntryList("Tidak ada polis yang segera berakhir")
+        self.policies.setMinimumHeight(170)
+        self.policies.activated_entry.connect(self._open_policy)
+        lay.addWidget(self.policies)
+        self.panels.append(p)
         p, lay = _panel("Stok perlu reorder", "Stok ≤ minimum")
         self.reorder = EntryList("Semua stok aman")
         self.reorder.setMinimumHeight(170)
@@ -194,6 +200,16 @@ class DashboardPage(QWidget):
         self.services.set_entries([(i, f"{c} · {n}", f"{st} · jatuh tempo {due}") for i, c, n, due, st in d.service_list], True)
         self.damaged.set_entries([(i, f"{c} · {n}", loc) for i, c, n, loc in d.damaged_list], True)
         self.reorder.set_entries([(i, f"{c} · {n}", s) for i, c, n, s in d.reorder_list])
+        from ..core.insurance import EXPIRING_DAYS
+
+        soon = [p for p in self.ctx.insurance.policies() if 0 <= p.days_left <= EXPIRING_DAYS]
+        self.policies.set_entries([(p.id, f"{p.policy_number} · {p.insurer_name}",
+                                    f"Berakhir {fmt.date(p.end_date)} · {p.days_left} hari lagi · {p.asset_count} aset") for p in soon], True)
+
+    def _open_policy(self, policy_id) -> None:
+        opener = getattr(self.ctx, "open_policy", None)
+        if policy_id and opener:
+            opener(policy_id)
 
     def _open_asset(self, asset_id) -> None:
         opener = getattr(self.ctx, "open_asset", None)

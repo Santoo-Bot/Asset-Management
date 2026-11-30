@@ -358,3 +358,59 @@ def test_form_aset_per_bagian(win, app):
     assert f.banner.isVisible() or not f.banner.isHidden()
     f.grab()
     f.close()
+
+
+def test_asuransi_desktop(win, app, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+
+    from asetga.core.assets import AssetInput
+    from asetga.core.models import MasterType, Role
+    from asetga.ui.asset_detail import AssetDetailDialog
+    from asetga.ui.insurance_page import InsuranceImportDialog, PickAssetsDialog, PolicyDialog
+
+    monkeypatch.setattr(QDialog, "exec", lambda self: 0)
+    ctx = win.ctx
+    ctx.users.create("admin", "Admin GA", Role.ADMIN, "Rahasia123")
+    win.login.username.setText("admin")
+    win.login.pw.setText("Rahasia123")
+    win.login._login()
+    loc = ctx.masters.save_location("", "Kantor Pusat", None)
+    cat = next(c["id"] for c in ctx.masters.list(MasterType.CATEGORY) if c["codePrefix"] == "IT")
+    aid = ctx.assets.save(AssetInput(code="A-1", name="Laptop", category_id=cat, acquisition_date=dt.date(2024, 1, 15),
+                                     acquisition_cost=10_000_000, location_id=loc), qr_same_as_code=True)
+    t = ctx.masters.save_simple(MasterType.INSURANCE_TYPE, "", "All Risk")
+    r = ctx.masters.save_contact(MasterType.INSURER, "", "PT Asuransi", None, None, None)
+
+    names = [win.shell.nav.item(i).toolTip() for i in range(win.shell.nav.count())]
+    win.shell.nav.setCurrentRow(names.index("Asuransi"))
+    page = win.shell.insurance
+    assert page.list.table.model_.rowCount() == 0
+    d = PolicyDialog(win, ctx)
+    d.number.setText("POL-1")
+    d.type.set_value(t)
+    d.insurer.set_value(r)
+    d.premium.setText("1.500.000")
+    d._submit()
+    assert d.result() == QDialog.DialogCode.Accepted, d.banner.text()
+    page.list.refresh()
+    assert page.list.table.model_.rowCount() == 1
+    page.open_policy(d.saved_id)
+    det = page.detail
+    det.scan.setText("a-1")
+    det._scan()
+    assert det.table.model_.rowCount() == 1
+    PickAssetsDialog(win, ctx, ctx.insurance.asset_ids(d.saved_id)).close()
+    p = ctx.insurance.preview_import(d.saved_id, [["Kode Aset / Kode QR*", "Nilai Pertanggungan"], ["A-1", "9.000.000"]])
+    InsuranceImportDialog(win, p).close()
+    ctx.insurance.commit_import(d.saved_id, p)
+    det.render()
+    assert "Rp 9.000.000" in [det.table.model_.item(0, c).text() for c in range(7)]
+    det.grab()
+    # Tab Asuransi di detail aset & panel dashboard.
+    dd = AssetDetailDialog(win, ctx, aid)
+    dd._render()
+    dd.close()
+    win.shell.open_policy(d.saved_id)
+    assert win.shell.stack.currentWidget() is page and page.stack.currentWidget() is det
+    win.shell.nav.setCurrentRow(names.index("Dashboard"))
+    win.shell.dashboard.refresh()

@@ -18,6 +18,7 @@ from .audit_page import AuditPage
 from .auth import LockPage, LoginPage, SetupPage
 from .backup_page import BackupPage
 from .dashboard_page import DashboardPage
+from .insurance_page import InsurancePage
 from .masters_page import MastersPage
 from .scan_page import ScanPage
 from .services_page import ServicesPage
@@ -137,6 +138,7 @@ class Shell(QWidget):
         self.scan = ScanPage(ctx)
         self.stock = StockPage(ctx)
         self.services = ServicesPage(ctx)
+        self.insurance = InsurancePage(ctx)
         self.masters = MastersPage(ctx)
         self.backup = BackupPage(ctx)
         self.users = UsersPage(ctx)
@@ -149,6 +151,7 @@ class Shell(QWidget):
             ("Scan", "scan", self.scan, lambda r: True),
             ("Stok", "stok", self.stock, lambda r: True),
             ("Servis", "servis", self.services, lambda r: True),
+            ("Asuransi", "asuransi", self.insurance, lambda r: True),
             ("Master data", "master", self.masters, lambda r: True),
             ("Backup & restore", "backup", self.backup, lambda r: r.can_manage_master),
             ("Pengguna", "pengguna", self.users, lambda r: r.can_manage_users),
@@ -159,6 +162,7 @@ class Shell(QWidget):
             self.stack.addWidget(page)
         self.nav.currentRowChanged.connect(self._go)
         ctx.open_asset = self.open_asset
+        ctx.open_policy = self.open_policy
         self.set_compact(ctx.pref("sidebar/compact", "false") == "true")
         self._update_toggle()
 
@@ -172,6 +176,17 @@ class Shell(QWidget):
                 self.stack.setCurrentWidget(self.assets)
                 self.assets.list.on_show()
                 self.assets.open_detail(asset_id)
+                return
+
+    def open_policy(self, policy_id: str) -> None:
+        """Buka halaman polis (dipanggil dari Dashboard dan detail aset)."""
+        for row, (_, _, page) in enumerate(self.visible):
+            if page is self.insurance:
+                self.nav.blockSignals(True)
+                self.nav.setCurrentRow(row)
+                self.nav.blockSignals(False)
+                self.stack.setCurrentWidget(self.insurance)
+                self.insurance.open_policy(policy_id)
                 return
 
     def rebuild(self) -> None:

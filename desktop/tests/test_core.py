@@ -412,3 +412,52 @@ def test_pengaturan_residu_default_dan_nama_perusahaan(env, loc):
     aid = env.assets.save(AssetInput(name="Laptop", category_id=env.category(), acquisition_date=dt.date(2024, 1, 15),
                                      acquisition_cost=10_000_000, location_id=loc), qr_same_as_code=True)
     assert env.assets.detail(aid).residual_percent == 12.5
+
+
+def test_asuransi_polis_aset_upload_dan_hapus(env, loc, tmp_path):
+    from asetga.core.excel import read_first_sheet
+    from asetga.core.insurance import STATUS_ACTIVE, STATUS_EXPIRING, InsuranceService, PolicyInput, export_policy, write_template
+
+    ins = InsuranceService(env.db, env.session, env.audit)
+    t = env.masters.save_simple(MasterType.INSURANCE_TYPE, "", "All Risk")
+    r = env.masters.save_contact(MasterType.INSURER, "", "PT Asuransi", None, None, None)
+    with pytest.raises(AppError) as e:
+        ins.save_policy(PolicyInput(policy_number=" ", start_date=dt.date(2026, 1, 1), end_date=dt.date(2025, 1, 1)))
+    assert set(e.value.fields) == {"policyNumber", "typeId", "insurerId", "endDate"}
+    pid = ins.save_policy(PolicyInput(policy_number="P-001", type_id=t, insurer_id=r, start_date=dt.date(2026, 1, 1),
+                                      end_date=dt.date(2026, 12, 20), premium=1_000_000))
+    assert ins.policy(pid).status == STATUS_EXPIRING  # 27/11/2026 → berakhir ≤30 hari
+    assert ins.count_ending_within() == 1
+    with pytest.raises(AppError):
+        ins.save_policy(PolicyInput(policy_number="p-001", type_id=t, insurer_id=r, start_date=dt.date(2026, 1, 1), end_date=dt.date(2027, 1, 1)))
+    base = dict(category_id=env.category(), acquisition_date=dt.date(2024, 1, 1), acquisition_cost=5_000_000, location_id=loc)
+    a1 = env.assets.save(AssetInput(code="A-1", name="Laptop", **base), qr_same_as_code=True)
+    a2 = env.assets.save(AssetInput(code="A-2", qr_code="QR-2", name="Printer", **base))
+    wo = env.assets.save(AssetInput(code="A-3", name="Lama", status=WRITE_OFF_ID, disposal_date=dt.date(2025, 1, 1), **base),
+                         qr_same_as_code=True)
+    assert ins.add_assets(pid, [a1, wo]) == (1, 0)  # Write Off diabaikan
+    assert "sudah ada" in ins.add_by_code(pid, "a-1")
+    with pytest.raises(AppError):
+        ins.add_by_code(pid, "A-3")
+    # Upload: kode aset atau kode QR; nilai pertanggungan; baris bermasalah.
+    p = ins.preview_import(pid, [["Kode Aset / Kode QR*", "Nilai Pertanggungan"], ["QR-2", "2.000.000"], ["A-1", "1.500.000"],
+                                 ["A-3", ""], ["X-9", ""], ["qr-2", ""]])
+    assert [x.code for x in p.valid] == ["QR-2", "A-1"] and len(p.invalid) == 3
+    assert ins.commit_import(pid, p) == (1, 1)
+    items = {i["assetId"]: i["sumInsured"] for i in ins.items(pid)}
+    assert items == {a1: 1_500_000, a2: 2_000_000}
+    pol = ins.policy(pid)
+    assert pol.asset_count == 2 and pol.items_sum_insured == 3_500_000
+    assert [x.policy_number for x in ins.policies_for_asset(a2)] == ["P-001"]
+    ins.set_sum_insured(pid, a2, None)
+    ins.remove_asset(pid, a1)
+    out = tmp_path / "polis.xlsx"
+    assert export_policy(ins, ins.policy(pid), out) == 1
+    assert read_first_sheet(out)[0][:2] == ["Kode Aset / Kode QR*", "Nilai Pertanggungan"]
+    write_template(tmp_path / "t.xlsx")
+    # Hapus polis: khusus Admin; aset tetap ada.
+    ins.delete_policy(pid)
+    assert ins.policy(pid) is None and env.assets.get_row(a2) is not None
+    assert ins.save_policy(PolicyInput(policy_number="P-002", type_id=t, insurer_id=r, start_date=dt.date(2026, 1, 1),
+                                       end_date=dt.date(2027, 6, 30)))
+    assert [x.status for x in ins.policies()] == [STATUS_ACTIVE]

@@ -38,7 +38,7 @@ CHIP_TONES = {
     "Digunakan": "green", "Tersedia": "blue", "Dalam Perbaikan": "orange", "Propose To Write Off": "orange", "Write Off": "gray",
     "Baik": "green", "Rusak": "red", "Aman": "green", "Reorder": "red",
     "Terlambat": "red", "Jatuh tempo": "orange", "Terjadwal": "blue", "Belum dijadwalkan": "gray",
-    "Aktif": "green", "Nonaktif": "gray", "Masuk": "green", "Keluar": "orange",
+    "Aktif": "green", "Nonaktif": "gray", "Segera berakhir": "orange", "Berakhir": "red", "Belum mulai": "blue", "Masuk": "green", "Keluar": "orange",
     "Admin GA": "blue", "Staf GA": "green", "Viewer": "gray",
 }
 

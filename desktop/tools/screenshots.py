@@ -68,6 +68,18 @@ def seed(ctx) -> None:
         iid = ctx.stock.save_item(ItemInput(code=code, name=name, unit_id=unit[u], initial_stock=str(init), min_stock=str(mn),
                                             storage_location_id=locs["Gudang"]))
         ctx.stock.record_txn(iid, StockTxnType.OUT, today, str(out), "Permintaan GA")
+    from asetga.core.insurance import PolicyInput
+
+    ar = m.save_simple(MasterType.INSURANCE_TYPE, "", "All Risk")
+    kb = m.save_simple(MasterType.INSURANCE_TYPE, "", "Kendaraan Bermotor")
+    ins = m.save_contact(MasterType.INSURER, "", "PT Asuransi Sinar Mas", "021-5050505", None, None)
+    p1 = ctx.insurance.save_policy(PolicyInput(policy_number="AR-2026-0012", type_id=ar, insurer_id=ins, start_date=today - dt.timedelta(days=200),
+                                               end_date=today + dt.timedelta(days=165), premium=4_500_000, sum_insured=300_000_000))
+    ctx.insurance.add_assets(p1, [ids[0], ids[1], ids[3], ids[6], ids[9]])
+    ctx.insurance.set_sum_insured(p1, ids[0], 15_000_000)
+    p2 = ctx.insurance.save_policy(PolicyInput(policy_number="KB-2025-0456", type_id=kb, insurer_id=ins, start_date=today - dt.timedelta(days=345),
+                                               end_date=today + dt.timedelta(days=20), premium=6_200_000))
+    ctx.insurance.add_assets(p2, [ids[4]])
     ctx.session.logout()
 
 
@@ -118,6 +130,11 @@ def main(out: str) -> None:
     t.clear_filters()
     t.selectRow(1)
     shot("27-aset-pilih")
+    nav.setCurrentRow(names.index("Asuransi"))
+    win.shell.insurance.open_policy(win.shell.insurance.list.table.row_data(0))
+    shot("28-asuransi-polis")
+    win.shell.insurance.show_list()
+    nav.setCurrentRow(names.index("Aset"))
     t.clearSelection()
     pop = t.edit_columns(win.shell.assets.list.cols_btn)
     shot("26-atur-kolom", pop)

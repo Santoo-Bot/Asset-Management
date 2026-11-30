@@ -272,6 +272,21 @@ class AssetDetailPanel(QFrame):
             svc_list.activated_entry.connect(self._service)
             svc_list.setToolTip("Klik dua kali untuk mengubah catatan servis")
         tabs.addTab(svc_list, f"Servis ({len(svcs)})")
+        # Polis asuransi yang menanggung aset ini (sama dengan bagian Asuransi di detail aset Android).
+        pols = self.ctx.insurance.policies_for_asset(self.asset_id)
+        sums = {}
+        for p in pols:
+            sums[p.id] = next((i["sumInsured"] for i in self.ctx.insurance.items(p.id) if i["assetId"] == self.asset_id), None)
+        pol_list = EntryList("Aset ini belum ditanggung polis asuransi")
+        pol_list.set_entries([
+            (p.id, f"{p.policy_number} · {p.status}",
+             f"{p.type_name} · {p.insurer_name}\n{fmt.date(p.start_date)} – {fmt.date(p.end_date)}"
+             + (f" · nilai pertanggungan {fmt.rupiah(sums[p.id])}" if sums.get(p.id) is not None else ""))
+            for p in pols
+        ], clickable=True)
+        pol_list.activated_entry.connect(self._policy)
+        pol_list.setToolTip("Klik dua kali untuk membuka polis")
+        tabs.addTab(pol_list, f"Asuransi ({len(pols)})")
         hist = EntryList("Belum ada riwayat")
         hist.set_entries([
             (h["id"], h["summary"], f"{fmt.date_time(h['timestamp'])} · {h['userName']} · {AuditAction[h['action']].label}"
@@ -442,6 +457,11 @@ class AssetDetailPanel(QFrame):
         if ServiceDialog(self, self.ctx, self.asset_id, service_id).exec() == QDialog.DialogCode.Accepted:
             self._done()
             notify(self, "Catatan servis tersimpan")
+
+    def _policy(self, policy_id) -> None:
+        opener = getattr(self.ctx, "open_policy", None)
+        if policy_id and opener:
+            opener(policy_id)
 
     def _write_off(self) -> None:
         from .widgets import notify
