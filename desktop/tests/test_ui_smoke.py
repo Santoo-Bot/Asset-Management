@@ -123,7 +123,10 @@ def test_alur_lengkap_tahap_1(win, app):
     assert t.proxy.index(0, photo_col).data() in ("Ada foto", "Tanpa foto")
     t.viewport().grab()  # menggambar sel foto tanpa galat
     # Urutan tersimpan dari versi lama (tanpa kolom foto): kolom baru masuk di posisi bawaannya, bukan di akhir.
-    ctx.set_pref("assets/old/order", "code,name,category")
+    old_keys = [c.key for c in t.columns if c.key != "photo"]
+    old_keys.remove("name")
+    old_keys.insert(1, "name")  # pengguna pernah memindah "Nama aset" ke posisi 2
+    ctx.set_pref("assets/old/order", ",".join(old_keys))
     ctx.set_pref("assets/old/hidden", "")
     old = _DT(asset_columns(ctx), ctx, "assets/old")
     assert [k for k, _ in old.layout_state()][:3] == ["code", "photo", "name"]
