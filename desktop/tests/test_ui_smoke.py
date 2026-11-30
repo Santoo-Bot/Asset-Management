@@ -60,7 +60,7 @@ def test_alur_lengkap_tahap_1(win, app):
     # Semua menu bisa dibuka.
     for row in range(win.shell.nav.count()):
         win.shell.nav.setCurrentRow(row)
-    assert win.shell.nav.count() == 10
+    assert win.shell.nav.count() == 11
 
     # Master data: setiap dialog bisa dibuat; simpan lokasi & divisi/departemen.
     for t in MasterType:
