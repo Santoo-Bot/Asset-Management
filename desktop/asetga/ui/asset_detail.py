@@ -3,6 +3,8 @@ foto, status, nilai buku & penyusutan, data lengkap, mutasi, servis, riwayat per
 
 from __future__ import annotations
 
+import datetime as _dt
+
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPixmap
 from PySide6.QtWidgets import (
@@ -344,29 +346,40 @@ class AssetDetailPanel(QFrame):
         o = lambda x: x or "-"  # noqa: E731
         dd = lambda x: fmt.date(fmt.from_epoch_day(x)) if x is not None else "-"  # noqa: E731
         wo = r["status"] == WRITE_OFF_ID
-        dep = [("Akumulasi", fmt.rupiah(d.dep.accumulated)), ("Per tahun", fmt.rupiah(d.dep.annual_depreciation)),
-               ("Umur ekonomis", f"{r['usefulLifeYears']} th"), ("Residu", fmt.percent(d.residual_percent)), ("Umur berjalan", fmt.age(y, m))]
-        if wo:
-            dep.append(("Berhenti", dd(r["disposalDate"])))
-            if r["disposalValue"] is not None:
-                dep.append(("Nilai jual", fmt.rupiah(r["disposalValue"])))
-        ident = [("Kode QR", r["qrCode"] or r["code"]), ("No. seri", o(r["serialNumber"])),
-                 ("Kelengkapan", ", ".join(parse_accessories(r["accessories"])) or "-"), ("Catatan", o(r["notes"]))]
+        dp = d.dep
+        pct = 100 if dp.depreciable_amount <= 0 else int(dp.accumulated * 100 / dp.depreciable_amount)
+        info = [("Kode QR", r["qrCode"] or r["code"]), ("Kategori", o(r["categoryName"])), ("No. seri", o(r["serialNumber"])),
+                ("Tgl perolehan", dd(r["acquisitionDate"])), ("Umur berjalan", fmt.age(y, m)), ("Lokasi", r["locationName"]),
+                ("Divisi", o(r["divisionName"])), ("Departemen", o(r["departmentName"])),
+                ("Pengguna / detail lokasi", o(r["userLocationDetail"])),
+                ("Kelengkapan", ", ".join(parse_accessories(r["accessories"])) or "-")]
         if r["brandModel"]:
-            ident.append(("Merk/Tipe (lama)", r["brandModel"]))
+            info.append(("Merk / tipe", r["brandModel"]))
         if r["picName"]:
-            ident.append(("PIC (lama)", r["picName"]))
-        sections = [
-            ("PENEMPATAN", [("Lokasi", r["locationName"]), ("Pengguna", o(r["userLocationDetail"])), ("Divisi", o(r["divisionName"])),
-                            ("Departemen", o(r["departmentName"]))]),
-            ("PENYUSUTAN", dep),
-            ("PEMBELIAN", [("Tgl perolehan", dd(r["acquisitionDate"])), ("Vendor", o(r["vendorName"])),
-                           ("Garansi s/d", dd(r["warrantyUntil"]) + (f"  ({d.warranty})" if r["warrantyUntil"] else "")),
-                           ("Nomor PR", o(r["prNumber"])), ("Nomor PO", o(r["poNumber"])), ("Nomor GR", o(r["grNumber"])),
-                           ("Pemohon", o(r["requester"])), ("Nomor memo", o(r["memoNumber"])), ("Tanggal memo", dd(r["memoDate"])),
-                           ("Tindak lanjut", o(r["followUp"])), ("BAST", o(r["handoverDoc"]))]),
-            ("IDENTITAS", ident),
-        ]
+            info.append(("PIC", r["picName"]))
+        if r["notes"]:
+            info.append(("Catatan", r["notes"]))
+        dep = [("Harga perolehan", fmt.rupiah(r["acquisitionCost"])), ("Umur ekonomis", f"{r['usefulLifeYears']} tahun"),
+               ("Nilai residu", f"{fmt.percent(d.residual_percent)} · {fmt.rupiah(dp.residual_value)}"),
+               ("Penyusutan / tahun", fmt.rupiah(dp.annual_depreciation)), ("Akumulasi penyusutan", fmt.rupiah(dp.accumulated)),
+               ("Nilai buku", fmt.rupiah(dp.book_value)),
+               ("Status", "Sudah habis disusutkan" if dp.fully_depreciated else f"Tersusutkan {pct}%")]
+        buy = [("Vendor", o(r["vendorName"])), ("Nomor PR", o(r["prNumber"])), ("Nomor PO", o(r["poNumber"])),
+               ("Nomor GR", o(r["grNumber"])), ("Pemohon pembelian", o(r["requester"]))]
+        sections = [("INFORMASI", info), ("NILAI & PENYUSUTAN", dep), ("PENGADAAN", buy)]
+        if any(r[k] not in (None, "") for k in ("memoNumber", "memoDate", "followUp", "handoverDoc")):
+            sections.append(("MEMO & SERAH TERIMA", [
+                ("Nomor memo", o(r["memoNumber"])), ("Tanggal memo", dd(r["memoDate"])),
+                ("Berita acara serah terima", o(r["handoverDoc"])), ("Tindak lanjut", o(r["followUp"]))]))
+        warranty = [("Berlaku s/d", dd(r["warrantyUntil"])), ("Status", d.warranty)]
+        if r["warrantyUntil"] is not None:
+            left = (fmt.from_epoch_day(r["warrantyUntil"]) - _dt.date.today()).days
+            if left >= 0:
+                warranty.append(("Sisa", f"{left} hari"))
+        sections.append(("GARANSI", warranty))
+        if wo:
+            sections.append(("WRITE OFF", [("Tanggal", dd(r["disposalDate"])),
+                                           ("Nilai jual", fmt.rupiah(r["disposalValue"]) if r["disposalValue"] is not None else "-")]))
         cols = QGridLayout()
         cols.setHorizontalSpacing(32)
         cols.setVerticalSpacing(14)

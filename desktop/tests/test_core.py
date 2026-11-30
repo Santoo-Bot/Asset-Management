@@ -260,7 +260,11 @@ def test_template_import_export_bolak_balik(env, loc, tmp_path):
     env.excel.write_template(t)
     sheet = read_first_sheet(t)
     assert sheet[0] == [c.template_header for c in COLS]
-    assert sheet[0][-2:] == ["Kelengkapan (pisahkan dengan koma)", "Vendor"]  # kolom baru selalu di akhir
+    # Urutan template sesuai permintaan 30/11 (Android membaca kolom lewat nama judul, bukan posisi).
+    assert sheet[0][:3] == ["Kode Aset*", "Kode QR*", "Nama Aset*"]
+    assert sheet[0][7:13] == ["Garansi s/d (dd/mm/yyyy)", "Kelengkapan (pisahkan dengan koma)", "Kondisi* (Baik,Rusak)",
+                              "Catatan", "Status* (pilih dari master Status)", "Lokasi*"]
+    assert sheet[0][-1] == "Berita Acara Serah Terima"
     p = env.excel.preview(t)
     assert [r.errors for r in p.rows] == [[]]
     res = env.excel.commit(p, env.audit)
