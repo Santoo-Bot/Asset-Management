@@ -462,7 +462,10 @@ class _Delegate(QStyledItemDelegate):
         if selected and self._is_first_visible(col):
             painter.fillRect(option.rect.adjusted(0, 0, -(option.rect.width() - 3), 0), QColor(theme.PRIMARY))
         text = index.data(Qt.ItemDataRole.DisplayRole) or ""
-        if col in self.table.chip_columns and text:
+        image = index.data(Qt.ItemDataRole.UserRole + 11)  # IMAGE_ROLE (data_table)
+        if image is not None:
+            _paint_thumb(painter, option.rect, image, k)
+        elif col in self.table.chip_columns and text:
             chip_bg, chip_fg = theme.chip_colors(text.rstrip(" ⊘"), self.table.write_off_name)
             f = option.font
             f.setPointSizeF(max(8.0, f.pointSizeF() - 1))
@@ -495,6 +498,65 @@ class _Delegate(QStyledItemDelegate):
                 painter.drawText(rect, align,
                                  option.fontMetrics.elidedText(lines[0], Qt.TextElideMode.ElideRight, rect.width()))
         painter.restore()
+
+
+def _thumb_pixmap(path: str, side: int):
+    """Foto dipotong persegi & diperkecil; disimpan di cache agar tabel tetap ringan saat digulir."""
+    import os
+
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QImageReader, QPixmap, QPixmapCache
+
+    try:
+        stamp = os.path.getmtime(path)
+    except OSError:
+        return None
+    key = f"thumb:{side}:{stamp}:{path}"
+    pm = QPixmap()
+    if QPixmapCache.find(key, pm):
+        return pm
+    QPixmapCache.setCacheLimit(max(QPixmapCache.cacheLimit(), 51200))
+    reader = QImageReader(path)
+    reader.setAutoTransform(True)
+    size = reader.size()
+    if size.isValid() and size.width() > 0 and size.height() > 0:
+        scale = side / min(size.width(), size.height())
+        reader.setScaledSize(QSize(max(side, round(size.width() * scale)), max(side, round(size.height() * scale))))
+    img = reader.read()
+    if img.isNull():
+        return None
+    x, y = (img.width() - side) // 2, (img.height() - side) // 2
+    pm = QPixmap.fromImage(img.copy(max(0, x), max(0, y), side, side))
+    QPixmapCache.insert(key, pm)
+    return pm
+
+
+def _paint_thumb(painter, rect, path: str, k: dict) -> None:
+    """Foto kecil bersudut membulat di tengah sel; tanpa foto → kotak abu dengan ikon kamera."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QPainter, QPainterPath, QColor
+
+    from . import icons
+
+    side = max(20, min(rect.height() - 8, 40))
+    box = QRectF(rect.x() + (rect.width() - side) / 2, rect.y() + (rect.height() - side) / 2, side, side)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    clip = QPainterPath()
+    clip.addRoundedRect(box, 6, 6)
+    ratio = painter.device().devicePixelRatioF() if painter.device() else 1.0
+    pm = _thumb_pixmap(path, int(side * ratio)) if path else None
+    if pm is not None:
+        painter.setClipPath(clip)
+        painter.drawPixmap(box, pm, QRectF(pm.rect()))
+        painter.setClipping(False)
+    else:
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(k["hover"]))
+        painter.drawPath(clip)
+        s = int(side * 0.55)
+        painter.drawPixmap(int(box.center().x() - s / 2), int(box.center().y() - s / 2),
+                           icons.icon("foto", k["muted"], s, 1.4).pixmap(s, s))
 
 
 # ---------------------------------------------------------------- tata letak

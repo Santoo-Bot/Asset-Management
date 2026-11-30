@@ -18,6 +18,8 @@ from . import theme
 from .widgets import _Delegate
 
 SORT_ROLE = Qt.ItemDataRole.UserRole + 10
+IMAGE_ROLE = Qt.ItemDataRole.UserRole + 11   # path file gambar (kolom gambar); "" = tanpa gambar
+IMAGE_COL_WIDTH = 72
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,7 @@ class Column:
     visible: bool = True                              # tampil secara bawaan
     right: bool = False
     chip: bool = False
+    image: Callable[[object], str | None] | None = None  # kolom gambar: path file foto (None = tanpa foto)
 
 
 class FilterRow(QWidget):
@@ -171,6 +174,13 @@ class DataTable(QTableView):
             for c in self.columns:
                 text = c.get(row) or ""
                 it = QStandardItem(text)
+                if c.image is not None:
+                    path = c.image(row) or ""
+                    it.setData(path, IMAGE_ROLE)
+                    if path:
+                        # Pratinjau lebih besar saat kursor diarahkan ke foto.
+                        from PySide6.QtCore import QUrl
+                        it.setToolTip(f'<img src="{QUrl.fromLocalFile(path).toString()}" width="240">')
                 it.setData(c.sort(row) if c.sort else text.lower(), SORT_ROLE)
                 if c.right:
                     it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -189,7 +199,16 @@ class DataTable(QTableView):
         """Lebar kolom = isi terpanjang (judul, kotak cari, data) agar tidak ada yang terpotong."""
         self.resizeColumnsToContents()
         for i in range(len(self.columns)):
-            self.setColumnWidth(i, max(self.columnWidth(i) + 14, 110))
+            self._fit_width(i, resized=True)
+
+    def _fit_width(self, col: int, resized: bool = False) -> None:
+        """Lebar satu kolom mengikuti isi (min. 110 px); kolom gambar memakai lebar tetap."""
+        if self.columns[col].image is not None:
+            self.setColumnWidth(col, IMAGE_COL_WIDTH)
+            return
+        if not resized:
+            self.resizeColumnToContents(col)
+        self.setColumnWidth(col, max(self.columnWidth(col) + 14, 110))
 
     def sizeHintForColumn(self, column: int) -> int:  # noqa: N802 - nama dari Qt
         from PySide6.QtGui import QFont, QFontMetrics
@@ -267,8 +286,7 @@ class DataTable(QTableView):
                 newly_shown.append(logical)
             self.setColumnHidden(logical, not vis)
         for col in newly_shown:
-            self.resizeColumnToContents(col)
-            self.setColumnWidth(col, max(self.columnWidth(col) + 14, 110))
+            self._fit_width(col)
         self.filter_row.adjust()
         self.save_state()
 
@@ -281,8 +299,7 @@ class DataTable(QTableView):
     def set_column_visible(self, col: int, on: bool) -> None:
         self.setColumnHidden(col, not on)
         if on:
-            self.resizeColumnToContents(col)
-            self.setColumnWidth(col, max(self.columnWidth(col) + 14, 110))
+            self._fit_width(col)
         self.filter_row.adjust()
         self.save_state()
 
@@ -316,8 +333,10 @@ class DataTable(QTableView):
             self.setColumnHidden(i, (c.key in hidden) if hidden is not None else not c.visible)
         self.setColumnHidden(0, False)
         if order:
-            # Kolom baru (belum ada di urutan tersimpan) ditaruh di akhir.
-            order += [k for k in keys if k not in order]
+            # Kolom baru (belum ada di urutan tersimpan) ditaruh di posisi bawaannya.
+            for k in keys:
+                if k not in order:
+                    order.insert(min(keys.index(k), len(order)), k)
             for target, key in enumerate(order):
                 logical = keys.index(key)
                 self.header_.moveSection(self.header_.visualIndex(logical), target)

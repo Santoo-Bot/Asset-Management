@@ -45,9 +45,25 @@ def seed(ctx) -> None:
         ("AC Daikin 1 PK", "MSN", "Cabang Bandung", AssetCondition.BAIK, "PROPOSE_WRITE_OFF", 5_600_000, dt.date(2019, 7, 1), "Ruang staf", acc),
         ("Lemari arsip besi", "FUR", "Gudang", AssetCondition.BAIK, "DIGUNAKAN", 3_400_000, dt.date(2022, 9, 9), "", acc),
     ]
+    def sample_photo(i: int) -> str:
+        # Gambar contoh sederhana (warna berbeda per aset) untuk memperlihatkan kolom Foto.
+        import tempfile
+
+        from PIL import Image, ImageDraw
+
+        colors = [(0, 96, 175), (46, 125, 50), (198, 40, 40), (121, 85, 72), (69, 90, 100)]
+        img = Image.new("RGB", (640, 480), colors[i % len(colors)])
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle((140, 110, 500, 370), 30, fill=(255, 255, 255))
+        d.ellipse((250, 170, 390, 310), fill=colors[i % len(colors)])
+        tmp = Path(tempfile.mkdtemp()) / f"contoh-{i}.jpg"
+        img.save(tmp, "JPEG")
+        return ctx.photos.import_compressed(tmp)
+
     ids = []
-    for name, pfx, loc, cond, status, cost, acq, user, dep in data:
+    for n, (name, pfx, loc, cond, status, cost, acq, user, dep) in enumerate(data):
         ids.append(ctx.assets.save(AssetInput(
+            photo_path=sample_photo(n) if n in (0, 1, 2, 4, 6) else None,
             name=name, category_id=cat[pfx], acquisition_date=acq, acquisition_cost=cost, location_id=locs[loc], condition=cond,
             status=status, user_location_detail=user, department_id=dep, vendor_id=ven if pfx == "IT" else None,
             warranty_until=today + dt.timedelta(days=40) if name.startswith("Monitor") else (acq.replace(year=acq.year + 3)),

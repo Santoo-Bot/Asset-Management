@@ -39,8 +39,15 @@ def asset_columns(ctx) -> list[Column]:
         return calc.depreciation(r["acquisitionCost"], acq, r["usefulLifeYears"], res, as_of).book_value
 
     ed = lambda key: (lambda r: r[key] if r[key] is not None else -10**9)  # noqa: E731
+
+    def photo(r) -> str | None:
+        f = ctx.photos.resolve(r["photoPath"])
+        return str(f) if f else None
+
     return [
         Column("code", "Kode aset", lambda r: r["code"]),
+        # Teks "Ada foto"/"Tanpa foto" tidak digambar, hanya untuk cari & urut di kolom ini.
+        Column("photo", "Foto", lambda r: "Ada foto" if r["photoPath"] else "Tanpa foto", image=photo),
         Column("qr", "Kode QR", lambda r: r["qrCode"] or r["code"], visible=False),
         Column("name", "Nama aset", lambda r: r["name"]),
         Column("category", "Kategori", lambda r: r["categoryName"]),

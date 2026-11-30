@@ -113,6 +113,20 @@ def test_alur_lengkap_tahap_1(win, app):
     win.shell.nav.setCurrentRow(names.index("Aset"))
     t = win.shell.assets.table
     assert t.proxy.rowCount() == 1
+    # Kolom Foto: gambar kecil (lebar tetap), teks hanya untuk cari/urut.
+    from asetga.ui.data_table import IMAGE_COL_WIDTH, IMAGE_ROLE, DataTable as _DT
+    from asetga.ui.assets_page import asset_columns
+    photo_col = [c.key for c in t.columns].index("photo")
+    assert not t.isColumnHidden(photo_col)
+    assert t.columnWidth(photo_col) == IMAGE_COL_WIDTH
+    assert t.proxy.index(0, photo_col).data(IMAGE_ROLE) is not None
+    assert t.proxy.index(0, photo_col).data() in ("Ada foto", "Tanpa foto")
+    t.viewport().grab()  # menggambar sel foto tanpa galat
+    # Urutan tersimpan dari versi lama (tanpa kolom foto): kolom baru masuk di posisi bawaannya, bukan di akhir.
+    ctx.set_pref("assets/old/order", "code,name,category")
+    ctx.set_pref("assets/old/hidden", "")
+    old = _DT(asset_columns(ctx), ctx, "assets/old")
+    assert [k for k, _ in old.layout_state()][:3] == ["code", "photo", "name"]
     # Cari per kolom: kotak cari di bawah judul kolom "Nama aset".
     name_col = [c.key for c in t.columns].index("name")
     t.editors[name_col].setText("tidak-ada")
