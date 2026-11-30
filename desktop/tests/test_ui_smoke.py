@@ -126,29 +126,24 @@ def test_alur_lengkap_tahap_1(win, app):
     t.header_.moveSection(t.header_.visualIndex(vendor_col), 1)
     assert "vendor" in ctx.pref("assets/table/order").split(",")[:2]
     assert "vendor" not in ctx.pref("assets/table/hidden")
-    # Dialog Kolom: atur urutan + tampil lewat satu tombol.
-    from PySide6.QtCore import Qt
+    # Panel Kolom: seret untuk urutan, sakelar untuk tampil; langsung diterapkan.
+    from PySide6.QtCore import QModelIndex, Qt
 
-    from asetga.ui.data_table import ColumnDialog
-
-    cd = ColumnDialog(win, t)
-    keys = [cd.list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(cd.list.count())]
-    cd.list.setCurrentRow(keys.index("vendor"))
-    cd._move(-1)
-    cd._apply()
-    order = [k for k, _ in t.layout_state()]
-    assert order.index("vendor") == keys.index("vendor") - 1
-    cd2 = ColumnDialog(win, t)
-    cd2.list.setCurrentRow(5)
-    moved = cd2.list.item(5).data(Qt.ItemDataRole.UserRole)
-    cd2._move(-3)
-    cd2._apply()
+    pop = t.edit_columns(win.shell.assets.list.cols_btn)
+    keys = [k for k, _ in pop.state()]
+    moved = keys[5]
+    assert pop.list.model().moveRow(QModelIndex(), 5, QModelIndex(), 2)  # seperti menyeret baris ke atas
     assert [k for k, _ in t.layout_state()].index(moved) == 2
     assert ctx.pref("assets/table/order").split(",")[2] == moved
-    cd3 = ColumnDialog(win, t)
-    cd3._reset()
-    cd3._apply()
+    row = [k for k, _ in pop.state()].index("vendor")
+    pop.toggle(row)
+    assert t.isColumnHidden([c.key for c in t.columns].index("vendor"))
+    pop.toggle(0) if pop.state()[0][0] == t.columns[0].key else None
+    assert not t.isColumnHidden(0)  # kolom utama tidak bisa disembunyikan
+    pop.grab()
+    pop.reset()
     assert [k for k, _ in t.layout_state()] == [c.key for c in t.columns]
+    pop.close()
     # Tidak ada teks terpotong: lebar kolom >= lebar isi.
     from PySide6.QtGui import QFontMetrics
     fm = QFontMetrics(t.font())

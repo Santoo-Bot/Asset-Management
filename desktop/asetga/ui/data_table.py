@@ -6,11 +6,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-from PySide6.QtCore import QSortFilterProxyModel, Qt, Signal
-from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, QSortFilterProxyModel, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem,
-    QSizePolicy, QTableView, QVBoxLayout, QWidget,
+    QAbstractItemView, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
+    QListWidgetItem, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate, QTableView, QVBoxLayout, QWidget,
 )
 
 from . import theme
@@ -267,10 +267,11 @@ class DataTable(QTableView):
         self.filter_row.adjust()
         self.save_state()
 
-    def edit_columns(self, parent) -> bool:
-        """Dialog Kolom: ceklis tampil, seret / tombol Naik-Turun untuk urutan."""
-        dlg = ColumnDialog(parent, self)
-        return dlg.exec() == QDialog.DialogCode.Accepted
+    def edit_columns(self, anchor) -> "ColumnPopover":
+        """Panel Kolom di bawah tombol: seret untuk mengurutkan, sakelar untuk tampil/sembunyi. Langsung diterapkan."""
+        pop = ColumnPopover(anchor, self)
+        pop.show_below(anchor)
+        return pop
 
     def set_column_visible(self, col: int, on: bool) -> None:
         self.setColumnHidden(col, not on)
@@ -318,76 +319,165 @@ class DataTable(QTableView):
 
 
 
-class ColumnDialog(QDialog):
-    """Pengaturan kolom: ceklis = tampil, seret baris atau pakai Naik/Turun untuk mengatur urutan."""
+class _ColumnRowDelegate(QStyledItemDelegate):
+    """Baris panel Kolom: pegangan seret (titik-titik), nama kolom, sakelar tampil."""
+
+    ROW_H = 40
+    SW_W, SW_H = 34, 20
+
+    def __init__(self, popover):
+        super().__init__(popover)
+        self.pop = popover
+
+    def sizeHint(self, option, index):  # noqa: N802 - nama dari Qt
+        return QSize(option.rect.width(), self.ROW_H)
+
+    def switch_rect(self, r: QRect) -> QRect:
+        return QRect(r.right() - self.SW_W - 10, r.center().y() - self.SW_H // 2, self.SW_W, self.SW_H)
+
+    def paint(self, painter, option, index):
+        k = theme.c()
+        p = painter
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = option.rect.adjusted(2, 2, -2, -2)
+        hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        if hover:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(k["hover"]))
+            p.drawRoundedRect(QRectF(r), 9, 9)
+        on = index.data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Checked.value
+        locked = bool(index.data(Qt.ItemDataRole.UserRole + 1))
+        # Pegangan seret: 2 × 3 titik.
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(k["muted"] if hover else k["border"] if not on else k["muted"]))
+        cx, cy = r.left() + 14, r.center().y()
+        for dx in (0, 6):
+            for dy in (-6, 0, 6):
+                p.drawEllipse(QRectF(cx + dx - 1.6, cy + dy - 1.6, 3.2, 3.2))
+        # Nama kolom.
+        f = option.font
+        p.setFont(f)
+        p.setPen(QColor(k["text"] if on else k["muted"]))
+        tr = QRect(r.left() + 34, r.top(), r.width() - 34 - self.SW_W - 24, r.height())
+        text = p.fontMetrics().elidedText(index.data(Qt.ItemDataRole.DisplayRole), Qt.TextElideMode.ElideRight, tr.width())
+        p.drawText(tr, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
+        # Sakelar.
+        sw = QRectF(self.switch_rect(r))
+        track = QColor(theme.PRIMARY if on else k["border"])
+        if locked:
+            track.setAlphaF(0.45)
+        p.setBrush(track)
+        p.drawRoundedRect(sw, sw.height() / 2, sw.height() / 2)
+        d = sw.height() - 6
+        x = sw.right() - d - 3 if on else sw.left() + 3
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawEllipse(QRectF(x, sw.top() + 3, d, d))
+        p.restore()
+
+    def editorEvent(self, event, model, option, index):  # noqa: N802 - nama dari Qt
+        if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            r = option.rect.adjusted(2, 2, -2, -2)
+            if self.switch_rect(r).adjusted(-6, -6, 6, 6).contains(event.position().toPoint()):
+                self.pop.toggle(index.row())
+                return True
+        return False
+
+
+class ColumnPopover(QWidget):
+    """Panel melayang di bawah tombol Kolom. Seret baris untuk mengurutkan; sakelar untuk tampil/sembunyi.
+    Setiap perubahan langsung diterapkan ke tabel (tanpa tombol Terapkan)."""
 
     def __init__(self, parent, table: DataTable):
-        super().__init__(parent)
-        from .widgets import button, label, primary
+        super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
+        from .widgets import label
 
         self.table = table
-        self.setWindowTitle("Atur kolom")
-        self.setMinimumSize(380, 520)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(22, 20, 22, 18)
-        v.setSpacing(12)
-        v.addWidget(label("Atur kolom", "h2", wrap=False))
-        v.addWidget(label("Centang untuk menampilkan kolom. Seret baris atau gunakan Naik/Turun untuk mengatur urutan.", "muted"))
-        row = QHBoxLayout()
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        k = theme.c()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(14, 10, 14, 18)  # ruang untuk bayangan
+        card = QFrame()
+        card.setObjectName("popover")
+        card.setStyleSheet(f"QFrame#popover {{ background: {k['surface']}; border: 1px solid {k['border']}; border-radius: 14px; }}")
+        shadow = QGraphicsDropShadowEffect(card)
+        shadow.setBlurRadius(28)
+        shadow.setOffset(0, 6)
+        shadow.setColor(QColor(0, 0, 0, 60))
+        card.setGraphicsEffect(shadow)
+        outer.addWidget(card)
+        v = QVBoxLayout(card)
+        v.setContentsMargins(10, 14, 10, 10)
+        v.setSpacing(6)
+        head = QHBoxLayout()
+        head.setContentsMargins(8, 0, 8, 0)
+        title = label("Kolom tabel", None, wrap=False)
+        title.setStyleSheet("font-weight: 700; font-size: 10.5pt; background: transparent; border: none;")
+        head.addWidget(title)
+        head.addStretch(1)
+        self.count = label("", "small", wrap=False)
+        self.count.setStyleSheet("background: transparent; border: none;")
+        head.addWidget(self.count)
+        v.addLayout(head)
+        hint = label("Seret ⠿ untuk mengatur urutan", "small", wrap=False)
+        hint.setStyleSheet(f"color: {k['muted']}; padding: 0 8px 4px 8px; background: transparent; border: none;")
+        v.addWidget(hint)
+
         self.list = QListWidget()
+        self.list.setObjectName("columnList")
+        self.list.setStyleSheet(
+            f"QListWidget#columnList {{ background: transparent; border: none; outline: 0; }}"
+            f"QListWidget#columnList::item {{ border: none; }}"
+            f"QListWidget#columnList::item:selected {{ background: transparent; }}")
         self.list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.list.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.list.setDropIndicatorShown(True)
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        row.addWidget(self.list, 1)
-        side = QVBoxLayout()
-        up, down = button("Naik"), button("Turun")
-        up.clicked.connect(lambda: self._move(-1))
-        down.clicked.connect(lambda: self._move(1))
-        side.addWidget(up)
-        side.addWidget(down)
-        side.addStretch(1)
-        row.addLayout(side)
-        v.addLayout(row, 1)
-        titles = {c.key: c.title for c in table.columns}
-        self._fill([(k, vis) for k, vis in table.layout_state()], titles)
-        self.titles = titles
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setMouseTracking(True)
+        self.list.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.list.setItemDelegate(_ColumnRowDelegate(self))
+        v.addWidget(self.list, 1)
+
         foot = QHBoxLayout()
-        reset = button("Kembalikan bawaan")
-        reset.clicked.connect(self._reset)
-        foot.addWidget(reset)
+        foot.setContentsMargins(4, 4, 4, 0)
         foot.addStretch(1)
-        box = QDialogButtonBox()
-        ok = primary("Terapkan")
-        box.addButton(ok, QDialogButtonBox.ButtonRole.AcceptRole)
-        box.addButton("Batal", QDialogButtonBox.ButtonRole.RejectRole)
-        box.accepted.connect(self._apply)
-        box.rejected.connect(self.reject)
-        foot.addWidget(box)
+        reset = QPushButton("Kembalikan susunan bawaan")
+        reset.setCursor(Qt.CursorShape.PointingHandCursor)
+        reset.setFlat(True)
+        reset.setStyleSheet(f"QPushButton {{ color: {theme.PRIMARY}; border: none; background: transparent; padding: 6px 8px; font-weight: 600; }}"
+                            f"QPushButton:hover {{ background: {k['hover']}; border-radius: 8px; }}")
+        reset.clicked.connect(self.reset)
+        foot.addWidget(reset)
         v.addLayout(foot)
 
-    def _fill(self, state, titles) -> None:
-        self.list.clear()
+        self._fill(table.layout_state())
+        self.list.model().rowsMoved.connect(lambda *_: self._sync())
+        self.setFixedWidth(330)
+        rows = min(len(table.columns), 11)
+        self.list.setFixedHeight(rows * _ColumnRowDelegate.ROW_H + 4)
+
+    def _fill(self, state) -> None:
+        titles = {c.key: c.title for c in self.table.columns}
         first_key = self.table.columns[0].key
+        self.list.clear()
         for key, vis in state:
             it = QListWidgetItem(titles[key])
             it.setData(Qt.ItemDataRole.UserRole, key)
-            flags = it.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsDragEnabled
-            if key == first_key:  # kolom kunci selalu tampil
-                flags &= ~Qt.ItemFlag.ItemIsUserCheckable
-                vis = True
-            it.setFlags(flags)
-            it.setCheckState(Qt.CheckState.Checked if vis else Qt.CheckState.Unchecked)
+            locked = key == first_key  # kolom kunci selalu tampil
+            it.setData(Qt.ItemDataRole.UserRole + 1, locked)
+            it.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsDragEnabled)
+            it.setCheckState(Qt.CheckState.Checked if (vis or locked) else Qt.CheckState.Unchecked)
+            if locked:
+                it.setToolTip("Kolom utama selalu ditampilkan")
             self.list.addItem(it)
-        self.list.setCurrentRow(0)
+        self._update_count()
 
-    def _move(self, d: int) -> None:
-        r = self.list.currentRow()
-        t = r + d
-        if r < 0 or not 0 <= t < self.list.count():
-            return
-        it = self.list.takeItem(r)
-        self.list.insertItem(t, it)
-        self.list.setCurrentRow(t)
+    def _update_count(self) -> None:
+        st = self.state()
+        self.count.setText(f"{sum(1 for _, v in st if v)} dari {len(st)} tampil")
 
     def state(self) -> list[tuple[str, bool]]:
         out = []
@@ -396,9 +486,29 @@ class ColumnDialog(QDialog):
             out.append((it.data(Qt.ItemDataRole.UserRole), it.checkState() == Qt.CheckState.Checked))
         return out
 
-    def _reset(self) -> None:
-        self._fill([(c.key, c.visible) for c in self.table.columns], self.titles)
+    def toggle(self, row: int) -> None:
+        it = self.list.item(row)
+        if it is None or it.data(Qt.ItemDataRole.UserRole + 1):
+            return
+        on = it.checkState() == Qt.CheckState.Checked
+        it.setCheckState(Qt.CheckState.Unchecked if on else Qt.CheckState.Checked)
+        self._sync()
 
-    def _apply(self) -> None:
+    def reset(self) -> None:
+        self._fill([(c.key, c.visible) for c in self.table.columns])
+        self._sync()
+
+    def _sync(self) -> None:
         self.table.apply_layout(self.state())
-        self.accept()
+        self._update_count()
+        self.list.viewport().update()
+
+    def show_below(self, anchor) -> None:
+        self.adjustSize()
+        pos = anchor.mapToGlobal(QPoint(anchor.width(), anchor.height() + 2))
+        x = pos.x() - self.width() + 14
+        screen = anchor.screen().availableGeometry() if anchor.screen() else None
+        if screen is not None:
+            x = max(screen.left(), min(x, screen.right() - self.width()))
+        self.move(x, pos.y() - 6)
+        self.show()

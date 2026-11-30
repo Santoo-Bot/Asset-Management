@@ -115,6 +115,9 @@ def main(out: str) -> None:
     t.editors[[c.key for c in t.columns].index("category")].setText("elektronik")
     shot("21-aset-cari-kolom")
     t.clear_filters()
+    pop = t.edit_columns(win.shell.assets.list.cols_btn)
+    shot("26-atur-kolom", pop)
+    pop.close()
     from asetga.ui.asset_form import AssetFormDialog
 
     f = AssetFormDialog(win, ctx, ids[0])

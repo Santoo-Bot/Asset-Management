@@ -105,7 +105,7 @@ class AssetListView(QWidget):
         clear.setObjectName("ghost")
         clear.clicked.connect(lambda: self.table.clear_filters())
         self.cols_btn = button("Kolom", icon_name="kolom")
-        self.cols_btn.setToolTip("Pilih kolom yang ditampilkan. Urutan kolom diatur dengan menggeser judul kolom.")
+        self.cols_btn.setToolTip("Atur kolom: seret untuk mengurutkan, sakelar untuk menampilkan")
         self.cols_btn.clicked.connect(self._columns)
         for b in (self.select_all, self.label_btn, self.delete_btn):
             bar.addWidget(b)
@@ -152,7 +152,7 @@ class AssetListView(QWidget):
         self.sel_info.setText(f"{n} dipilih · {base}" if n > 1 else base)
 
     def _columns(self) -> None:
-        self.table.edit_columns(self)
+        self.table.edit_columns(self.cols_btn)
 
     def _open_current(self) -> None:
         aid = self.table.current_data()
