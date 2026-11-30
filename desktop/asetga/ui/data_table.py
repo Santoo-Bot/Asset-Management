@@ -212,8 +212,9 @@ class DataTable(QTableView):
     def clear_filters(self) -> None:
         for e in self.editors:
             e.blockSignals(True)
-            e.clear()
+            e.setText("")  # setText agar tombol × di kotak cari ikut hilang
             e.blockSignals(False)
+            e.update()
         self.proxy.filters.clear()
         self.proxy.invalidateFilter()
         self.filtered.emit()

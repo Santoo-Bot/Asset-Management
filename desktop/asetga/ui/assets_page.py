@@ -99,7 +99,7 @@ class AssetListView(QWidget):
         self.table.empty_hint = "Tambah aset manual atau import dari Excel lewat tombol Tambah aset."
         self.table.activated_row.connect(self.page.open_detail)
         self.panel = TablePanel(self.table, "aset", selection_actions=[self.label_btn, self.delete_btn],
-                                select_hint="· Enter / klik dua kali untuk membuka detail")
+                                select_hint="· klik dua kali untuk membuka")
         self.cols_btn = self.panel.cols_btn
         self.sel_info = self.panel.count
         v.addWidget(self.panel, 1)

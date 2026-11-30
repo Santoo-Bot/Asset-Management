@@ -38,7 +38,7 @@ class ServicesPage(QWidget):
                            empty_hint="Isi tanggal servis berikutnya saat mencatat servis di halaman detail aset.")
         self.sched.activated_row.connect(self._open_asset)
         self.sched_panel = TablePanel(self.sched, "jadwal", left=[self.status], framed=False,
-                                      select_hint="· klik dua kali untuk membuka aset")
+                                      select_hint="· klik dua kali untuk membuka")
         self.tabs.addTab(self.sched_panel, "Jadwal")
         # Riwayat
         self.search = search_field("Cari aset, vendor, deskripsi")
@@ -49,7 +49,7 @@ class ServicesPage(QWidget):
                           empty_hint="Catat servis dari halaman detail aset (tombol Catat servis).")
         self.hist.activated_row.connect(self._open_asset)
         self.hist_panel = TablePanel(self.hist, "catatan", left=[self.search], framed=False,
-                                     select_hint="· klik dua kali untuk membuka aset")
+                                     select_hint="· klik dua kali untuk membuka")
         self.tabs.addTab(self.hist_panel, "Riwayat")
         self.tabs.currentChanged.connect(lambda _: self.refresh())
         box.layout().addWidget(self.tabs, 1)

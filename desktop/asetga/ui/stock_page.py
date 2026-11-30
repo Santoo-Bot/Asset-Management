@@ -213,7 +213,7 @@ class StockPage(QWidget):
                            empty_hint="Tambah barang manual atau import dari Excel lewat tombol Tambah barang.")
         self.table.activated_row.connect(self._open)
         self.panel = TablePanel(self.table, "barang", left=[self.search, self.reorder],
-                                select_hint="· Enter / klik dua kali untuk membuka")
+                                select_hint="· klik dua kali untuk membuka")
         v.addWidget(self.panel, 1)
         self._t = QTimer(self, singleShot=True, interval=250)
         self._t.timeout.connect(self.refresh)
