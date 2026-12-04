@@ -88,6 +88,19 @@ class PhotoStorage @Inject constructor(
         safeFile(relativePath)?.delete()
     }
 
+    /**
+     * Salin foto ke lokasi yang dipilih pengguna (jendela Simpan / CreateDocument), mis. folder Download.
+     * Mengembalikan true bila berhasil.
+     */
+    suspend fun copyTo(relativePath: String?, target: Uri): Boolean = withContext(Dispatchers.IO) {
+        val file = resolve(relativePath) ?: return@withContext false
+        runCatching {
+            val out = context.contentResolver.openOutputStream(target, "wt") ?: return@runCatching false
+            out.use { o -> file.inputStream().use { it.copyTo(o) } }
+            true
+        }.getOrDefault(false)
+    }
+
     /** Hapus file foto yang tidak lagi dirujuk data mana pun. Mengembalikan jumlah file yang dihapus. */
     suspend fun deleteUnreferenced(referenced: Collection<String>): Int = withContext(Dispatchers.IO) {
         val keep = referenced.toHashSet()

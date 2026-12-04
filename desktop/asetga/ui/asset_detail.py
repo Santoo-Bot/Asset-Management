@@ -199,7 +199,14 @@ class AssetDetailPanel(QFrame):
         if f:
             pm = QPixmap(str(f)).scaled(size, size, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
             photo.setPixmap(pm.copy((pm.width() - size) // 2, (pm.height() - size) // 2, size, size))
+            # Klik foto → tampil besar (zoom) dan bisa diunduh dengan nama file = kode aset.
+            photo.setCursor(Qt.CursorShape.PointingHandCursor)
+            photo.setToolTip("Klik untuk memperbesar dan mengunduh foto")
+            photo.mousePressEvent = lambda e, path=f, code=r["code"], name=r["name"]: (
+                self.open_photo(path, code, name) if e.button() == Qt.MouseButton.LeftButton else None)
+            self.photo_label = photo
         else:
+            self.photo_label = None
             photo.setPixmap(icons.icon("foto", k["muted"], 36, 1.4).pixmap(36, 36))
             photo.setStyleSheet(f"background: {k['surface']}; border-radius: 12px;")
         bl.addStretch(1)
@@ -426,6 +433,12 @@ class AssetDetailPanel(QFrame):
         return w
 
     # ------------------------------------------------------------------
+    def open_photo(self, path, code: str, name: str = "") -> None:
+        """Foto besar: zoom (gulir/cubit/klik dua kali) dan Unduh dengan nama file = kode aset."""
+        from .photo_viewer import PhotoViewerDialog
+
+        PhotoViewerDialog(self, path, code, name).exec()
+
     def _done(self) -> None:
         self.render()
         self.changed.emit()

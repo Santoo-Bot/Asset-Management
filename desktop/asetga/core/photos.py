@@ -3,12 +3,27 @@
 from __future__ import annotations
 
 import os
+import re
 import uuid
 from pathlib import Path
 
 DIR = "photos"
 MAX_SIDE = 1280
 QUALITY = 80
+
+_ILLEGAL = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
+
+
+def download_name(code: str | None, suffix: str = ".jpg") -> str:
+    """Nama file unduhan foto aset = kode aset, mis. "2026-001.jpg" (sama dengan Android).
+    Karakter yang tidak boleh dipakai di nama file Windows/Android diganti "-"; kode kosong → "foto-aset"."""
+    ext = (suffix or "").strip().lower()
+    if ext and not ext.startswith("."):
+        ext = "." + ext
+    if ext in ("", "."):
+        ext = ".jpg"
+    base = _ILLEGAL.sub("-", (code or "").strip()).strip(" .")
+    return f"{base or 'foto-aset'}{ext}"
 
 
 class PhotoStorage:

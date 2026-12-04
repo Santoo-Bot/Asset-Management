@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,16 +18,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FilterAltOff
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -51,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,6 +74,9 @@ import id.perusahaan.asetga.ui.components.EmptyState
 import id.perusahaan.asetga.ui.components.FormTextField
 import id.perusahaan.asetga.ui.components.OptionSheet
 import id.perusahaan.asetga.util.Fmt
+import id.perusahaan.asetga.util.SelectAllState
+import id.perusahaan.asetga.util.selectAllState
+import androidx.compose.foundation.clickable
 import java.io.File
 
 private enum class FilterSheet { CATEGORY, LOCATION, DIVISION, DEPARTMENT, CONDITION, STATUS, SORT }
@@ -111,9 +114,6 @@ fun AssetListScreen(
                 AppTopBar(
                     title = "${selection.size} dipilih",
                     actions = {
-                        if (count != null && selection.size < (count ?: 0)) {
-                            IconButton(onClick = vm::selectAll) { Icon(Icons.Filled.SelectAll, contentDescription = "Pilih semua") }
-                        }
                         TextButton(onClick = { if (vm.prepareLabels()) onPrintLabels() }) {
                             Icon(Icons.Outlined.QrCode2, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                             Spacer(Modifier.width(4.dp))
@@ -130,9 +130,6 @@ fun AssetListScreen(
                     title = "Aset" + (count?.let { " (${Fmt.number(it.toLong())})" } ?: ""),
                     actions = {
                         IconButton(onClick = { exportDialog = true }) { Icon(Icons.Outlined.IosShare, contentDescription = "Export aset") }
-                        if ((count ?: 0) > 0) {
-                            IconButton(onClick = vm::selectAll) { Icon(Icons.Filled.SelectAll, contentDescription = "Pilih semua aset") }
-                        }
                     },
                 )
             }
@@ -219,6 +216,16 @@ fun AssetListScreen(
                     },
                 )
             } else {
+                val total = count ?: 0
+                if (total > 0) {
+                    SelectAllRow(
+                        state = selectAllState(selection.size, total),
+                        total = total,
+                        enabled = !busy,
+                        onClick = { if (selection.size >= total) vm.clearSelection() else vm.selectAll() },
+                    )
+                    HorizontalDivider()
+                }
                 LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
                     items(count = items.itemCount, key = items.itemKey { it.id }) { index ->
                         val item = items[index] ?: return@items
@@ -228,6 +235,7 @@ fun AssetListScreen(
                             selected = item.id in selection,
                             onClick = { if (selecting) vm.toggleSelection(item.id) else onOpenAsset(item.id) },
                             onLongClick = { vm.toggleSelection(item.id) },
+                            onCheck = { vm.toggleSelection(item.id) },
                         )
                         HorizontalDivider()
                     }
@@ -303,25 +311,19 @@ private fun AssetRow(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onCheck: () -> Unit,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = 4.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box {
-            AssetThumb(photo)
-            if (selected) {
-                Icon(
-                    Icons.Filled.CheckCircle, contentDescription = "Dipilih",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.align(Alignment.TopEnd),
-                )
-            }
-        }
+        // Kotak centang: pilih/batalkan aset ini tanpa membuka detail.
+        Checkbox(checked = selected, onCheckedChange = { onCheck() })
+        AssetThumb(photo)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(item.code, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
@@ -339,5 +341,25 @@ private fun AssetRow(
             ConditionChip(item.condition)
             if (item.status != AssetStatus.DIGUNAKAN) AssetStatusChip(item.status)
         }
+    }
+}
+
+/** Kotak centang "Pilih semua" di atas daftar: semua aset yang cocok dengan pencarian & filter (bukan hanya yang tampil di layar). */
+@Composable
+private fun SelectAllRow(state: SelectAllState, total: Int, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(start = 4.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TriStateCheckbox(
+            state = when (state) {
+                SelectAllState.NONE -> ToggleableState.Off
+                SelectAllState.SOME -> ToggleableState.Indeterminate
+                SelectAllState.ALL -> ToggleableState.On
+            },
+            onClick = onClick,
+            enabled = enabled,
+        )
+        Text("Pilih semua (${Fmt.number(total.toLong())})", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
     }
 }

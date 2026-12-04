@@ -110,6 +110,19 @@ class AssetListViewModel @Inject constructor(
     private val _selection = MutableStateFlow<Set<String>>(emptySet())
     val selection: StateFlow<Set<String>> = _selection.asStateFlow()
 
+    init {
+        // Pencarian/filter berubah → aset yang tidak lagi cocok dilepas dari pilihan (sama dengan desktop),
+        // sehingga kotak "Pilih semua" dan jumlah terpilih selalu sesuai dengan daftar yang tampil.
+        viewModelScope.launch {
+            effectiveFilter.collect { f ->
+                if (_selection.value.isNotEmpty()) {
+                    val matching = repo.filteredIds(f).toHashSet()
+                    _selection.update { sel -> sel.filterTo(HashSet()) { it in matching } }
+                }
+            }
+        }
+    }
+
     fun setQuery(q: String) = _filter.update { it.copy(query = q) }
     fun setCategory(id: String?) = _filter.update { it.copy(categoryId = id) }
     fun setLocation(id: String?) = _filter.update { it.copy(locationId = id) }

@@ -104,6 +104,7 @@ class AssetListView(QWidget):
         self.table = DataTable(asset_columns(self.ctx), self.ctx, "assets/table", "Tidak ada aset")
         self.table.empty_icon = "aset"
         self.table.empty_hint = "Tambah aset manual atau import dari Excel lewat tombol Tambah aset."
+        self.table.enable_checkboxes()  # kotak centang per baris + "Pilih semua" di pojok kiri atas
         self.table.activated_row.connect(self.page.open_detail)
         self.panel = TablePanel(self.table, "aset", selection_actions=[self.label_btn, self.delete_btn],
                                 select_hint="· klik dua kali untuk membuka")

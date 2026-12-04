@@ -1,5 +1,6 @@
 package id.perusahaan.asetga.ui.feature.asset
 
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,6 +15,7 @@ import id.perusahaan.asetga.domain.repository.AuditLogRepository
 import id.perusahaan.asetga.domain.session.SessionManager
 import id.perusahaan.asetga.ui.feature.label.LabelSelection
 import id.perusahaan.asetga.ui.navigation.AssetDetailRoute
+import id.perusahaan.asetga.util.FileNames
 import id.perusahaan.asetga.domain.model.AppResult
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -93,6 +95,18 @@ class AssetDetailViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun photoFile(path: String?): File? = photos.resolve(path)
+
+    /** Nama file unduhan foto = kode aset, mis. "2026-001.jpg". */
+    fun photoDownloadName(detail: AssetDetail): String =
+        FileNames.assetPhoto(detail.asset.code, photos.resolve(detail.asset.photoPath)?.extension ?: "jpg")
+
+    /** Simpan salinan foto aset ke [target] (dipilih pengguna lewat jendela Simpan). */
+    fun downloadPhoto(detail: AssetDetail, target: Uri) {
+        viewModelScope.launch {
+            val ok = photos.copyTo(detail.asset.photoPath, target)
+            _events.send(DetailEvent.Message(if (ok) "Foto disimpan: ${photoDownloadName(detail)}" else "Foto tidak bisa disimpan"))
+        }
+    }
 
     fun prepareLabel() {
         labelSelection.assetIds = listOf(assetId)

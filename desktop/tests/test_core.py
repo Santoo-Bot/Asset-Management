@@ -514,3 +514,17 @@ def test_stock_opname_alur_lengkap(env, loc, tmp_path):
     assert env.assets.get_row(a1)["condition"] == "BAIK"
     op.delete(sid)
     assert op.get(sid) is None and op.sessions() == []
+
+
+def test_nama_file_unduhan_foto_aset_adalah_kode_aset():
+    from asetga.core.photos import download_name
+
+    assert download_name("2026-001", ".jpg") == "2026-001.jpg"
+    assert download_name("IT-2024-001", ".JPEG") == "IT-2024-001.jpeg"
+    assert download_name("2026-002", "png") == "2026-002.png"
+    assert download_name("2026-003", "") == "2026-003.jpg"
+    # Karakter terlarang di nama file Windows/Android diganti "-".
+    assert download_name('LT/02:A*?"<>|', ".jpg") == "LT-02-A-.jpg"
+    assert download_name("  2026-004. ", ".jpg") == "2026-004.jpg"
+    assert download_name("", ".jpg") == "foto-aset.jpg"
+    assert download_name(None) == "foto-aset.jpg"

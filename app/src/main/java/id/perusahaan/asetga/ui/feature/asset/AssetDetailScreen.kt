@@ -1,5 +1,7 @@
 package id.perusahaan.asetga.ui.feature.asset
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,6 +70,7 @@ import id.perusahaan.asetga.ui.components.FormTextField
 import id.perusahaan.asetga.ui.components.MoneyField
 import id.perusahaan.asetga.ui.components.EmptyState
 import id.perusahaan.asetga.ui.components.LabeledValue
+import id.perusahaan.asetga.ui.components.PhotoViewerDialog
 import id.perusahaan.asetga.ui.components.SectionHeader
 import id.perusahaan.asetga.util.Fmt
 import java.io.File
@@ -86,14 +89,22 @@ fun AssetDetailScreen(
     val history by vm.history.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val viewerSnackbar = remember { SnackbarHostState() }
     var showDelete by remember { mutableStateOf(false) }
+    var showPhoto by remember { mutableStateOf(false) }
     LaunchedEffect(vm) {
         vm.events.collect { e ->
             when (e) {
                 DetailEvent.Deleted -> onBack()
-                is DetailEvent.Message -> snackbar.showSnackbar(e.text)
+                // Saat foto layar penuh terbuka, pesan (mis. "Foto disimpan") tampil di atas foto.
+                is DetailEvent.Message -> (if (showPhoto) viewerSnackbar else snackbar).showSnackbar(e.text)
             }
         }
+    }
+    // Unduh foto: jendela Simpan Android dengan nama file = kode aset (mis. 2026-001.jpg).
+    val savePhoto = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
+        val loaded = state as? AssetDetailState.Loaded
+        if (uri != null && loaded != null) vm.downloadPhoto(loaded.detail, uri)
     }
 
     Scaffold(
@@ -136,7 +147,7 @@ fun AssetDetailScreen(
             AssetDetailState.Loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             AssetDetailState.NotFound -> EmptyState(Icons.Outlined.SearchOff, "Aset tidak ditemukan", modifier = Modifier.padding(padding))
             is AssetDetailState.Loaded -> Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-                DetailBody(s.detail, vm.photoFile(s.detail.asset.photoPath))
+                DetailBody(s.detail, vm.photoFile(s.detail.asset.photoPath), onPhotoClick = { showPhoto = true })
                 extraSections(vm.assetId)
                 HistorySection(history)
                 Spacer(Modifier.height(24.dp))
@@ -145,6 +156,16 @@ fun AssetDetailScreen(
     }
 
     val loaded = state as? AssetDetailState.Loaded
+    val photo = loaded?.let { vm.photoFile(it.detail.asset.photoPath) }
+    if (showPhoto && loaded != null && photo != null) {
+        PhotoViewerDialog(
+            photo = photo,
+            title = "${loaded.detail.asset.code} · ${loaded.detail.asset.name}",
+            onDismiss = { showPhoto = false },
+            onDownload = { savePhoto.launch(vm.photoDownloadName(loaded.detail)) },
+            snackbar = viewerSnackbar,
+        )
+    }
     if (showDelete && loaded != null) {
         DeleteAssetDialog(
             detail = loaded.detail,
@@ -230,12 +251,14 @@ private fun ChoiceRow(selected: Boolean, title: String, subtitle: String, onClic
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailBody(d: AssetDetail, photo: File?) {
+private fun DetailBody(d: AssetDetail, photo: File?, onPhotoClick: () -> Unit) {
     val a = d.asset
     if (photo != null) {
+        // Ketuk foto → layar penuh (zoom) dan bisa diunduh.
         AsyncImage(
-            model = photo, contentDescription = "Foto ${a.name}", contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            model = photo, contentDescription = "Foto ${a.name}. Ketuk untuk memperbesar", contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(onClick = onPhotoClick),
         )
     }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

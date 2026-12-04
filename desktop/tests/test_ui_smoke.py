@@ -478,3 +478,98 @@ def test_stock_opname_desktop(win, app, monkeypatch):
     assert det.scan.isHidden() and det.finish_btn.isHidden()
     page.show_list()
     assert page.list.table.model_.rowCount() == 1
+
+
+def test_aset_kotak_centang_dan_foto_zoom_unduh(win, app, monkeypatch, tmp_path):
+    from PIL import Image
+    from PySide6 import QtCore
+    from PySide6.QtWidgets import QDialog
+
+    from asetga.core.assets import AssetInput
+    from asetga.core.models import MasterType, Role
+    from asetga.ui import photo_viewer
+    from asetga.ui.photo_viewer import PhotoViewerDialog, download_photo
+
+    opened = []
+    monkeypatch.setattr(QDialog, "exec", lambda self: opened.append(self) or 0)
+    ctx = win.ctx
+    ctx.users.create("admin", "Admin GA", Role.ADMIN, "Rahasia123")
+    win.login.username.setText("admin")
+    win.login.pw.setText("Rahasia123")
+    win.login._login()
+    loc = ctx.masters.save_location("", "Kantor Pusat", None)
+    cat = next(c["id"] for c in ctx.masters.list(MasterType.CATEGORY) if c["codePrefix"] == "IT")
+    src = tmp_path / "asli.png"
+    Image.new("RGB", (800, 600), (0, 96, 175)).save(src)
+    photo = ctx.photos.import_compressed(src)
+    ids = [ctx.assets.save(AssetInput(code=f"A-{i}", name=f"Laptop {i}", category_id=cat, acquisition_date=dt.date(2024, 1, 15),
+                                      acquisition_cost=1, location_id=loc, photo_path=photo if i == 1 else None),
+                           qr_same_as_code=True) for i in (1, 2, 3)]
+
+    names = [win.shell.nav.item(i).toolTip() for i in range(win.shell.nav.count())]
+    win.shell.nav.setCurrentRow(names.index("Aset"))
+    t = win.shell.assets.list.table
+    panel = win.shell.assets.list.panel
+    # Kolom kotak centang di kiri + kotak "Pilih semua" di pojok kiri atas.
+    assert not t.verticalHeader().isHidden() and t.verticalHeader().width() == photo_viewer_check_width()
+    assert t.corner is not None
+    win.grab()
+    # Centang satu per satu: pilihan baris lain tidak hilang.
+    t.toggle_row(0)
+    t.toggle_row(2)
+    assert len(t.selected_data()) == 2 and t.is_row_checked(0) and not t.is_row_checked(1)
+    assert t.select_all_state() == QtCore.Qt.CheckState.PartiallyChecked
+    assert panel.bars.currentIndex() == 1 and panel.sel_count.text() == "2 dipilih"
+    t.toggle_row(2)
+    assert len(t.selected_data()) == 1
+    # Klik kotak di header kiri (baris kedua) ikut mencentang.
+    vh = t.verticalHeader()
+    from PySide6.QtTest import QTest
+    QTest.mouseClick(vh.viewport(), QtCore.Qt.MouseButton.LeftButton, pos=QtCore.QPoint(vh.width() // 2, vh.sectionViewportPosition(1) + 10))
+    assert t.is_row_checked(1) and len(t.selected_data()) == 2
+    # Kotak pojok: pilih semua → semua tercentang; klik lagi → batal semua.
+    QTest.mouseClick(t.corner, QtCore.Qt.MouseButton.LeftButton)
+    assert sorted(t.selected_data()) == sorted(ids) and t.select_all_state() == QtCore.Qt.CheckState.Checked
+    t.corner.grab()
+    QTest.mouseClick(t.corner, QtCore.Qt.MouseButton.LeftButton)
+    assert t.selected_data() == [] and t.select_all_state() == QtCore.Qt.CheckState.Unchecked
+    # Pilih semua mengikuti hasil pencarian per kolom.
+    t.editors[0].setText("A-2")
+    t.toggle_all()
+    assert t.selected_data() == [ids[1]]
+    t.clear_filters()
+
+    # Detail: klik foto → jendela foto besar (zoom) + unduh dengan nama kode aset.
+    win.shell.assets.open_detail(ids[0])
+    pnl = win.shell.assets.detail.panel
+    assert pnl.photo_label is not None
+    QTest.mouseClick(pnl.photo_label, QtCore.Qt.MouseButton.LeftButton)
+    dlg = opened[-1]
+    assert isinstance(dlg, PhotoViewerDialog) and dlg.code == "A-1"
+    dlg.resize(900, 700)
+    dlg.show()
+    app.processEvents()
+    fit = dlg.view.scale_now()
+    dlg.view.zoom_in()
+    assert dlg.view.scale_now() > fit and not dlg.view.fitted
+    dlg.view.fit()
+    assert abs(dlg.view.scale_now() - fit) < 1e-6 and dlg.view.fitted
+    dlg.grab()
+    # Unduh: nama yang disarankan = kode aset.
+    suggested = []
+    monkeypatch.setattr(photo_viewer.QFileDialog, "getSaveFileName",
+                        lambda parent, title, path, flt: (suggested.append(path) or str(tmp_path / "unduh" / "A-1.jpg"), ""))
+    (tmp_path / "unduh").mkdir()
+    out = dlg.download()
+    assert suggested[0].endswith("A-1.jpg") and out == tmp_path / "unduh" / "A-1.jpg" and out.stat().st_size > 0
+    assert download_photo(win, ctx.photos.resolve(photo), "B/1", tmp_path / "x").name == "x.jpg"
+    dlg.close()
+    # Aset tanpa foto: tidak ada foto yang bisa diklik.
+    win.shell.assets.open_detail(ids[1])
+    assert win.shell.assets.detail.panel.photo_label is None
+
+
+def photo_viewer_check_width():
+    from asetga.ui.data_table import CHECK_COL_WIDTH
+
+    return CHECK_COL_WIDTH

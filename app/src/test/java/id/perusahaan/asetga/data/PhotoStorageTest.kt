@@ -1,6 +1,7 @@
 package id.perusahaan.asetga.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import id.perusahaan.asetga.data.file.PhotoStorage
@@ -13,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.runBlocking
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
@@ -49,5 +51,12 @@ class PhotoStorageTest {
         assertTrue(outside.exists())
         assertEquals("penting", outside.readText())
         assertTrue(photoDir.exists())
+    }
+
+    @Test fun `unduh foto gagal bila foto tidak ada atau path keluar folder foto`() = runBlocking {
+        val target = Uri.fromFile(File(ctx.cacheDir, "unduh.jpg"))
+        assertFalse(storage.copyTo(null, target))
+        assertFalse(storage.copyTo("photos/tidak-ada.jpg", target))
+        assertFalse(storage.copyTo("../${outside.name}", target))
     }
 }

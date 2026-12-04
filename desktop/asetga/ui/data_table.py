@@ -7,10 +7,12 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, QSortFilterProxyModel, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QStandardItem, QStandardItemModel
+from PySide6.QtCore import (
+    QEvent, QItemSelectionModel, QModelIndex, QPoint, QPointF, QRect, QRectF, QSize, QSortFilterProxyModel, Qt, Signal,
+)
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
+    QAbstractButton, QAbstractItemView, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
     QListWidgetItem, QPushButton, QSizePolicy, QStackedWidget, QStyle, QStyledItemDelegate, QTableView, QVBoxLayout, QWidget,
 )
 
@@ -20,6 +22,79 @@ from .widgets import _Delegate
 SORT_ROLE = Qt.ItemDataRole.UserRole + 10
 IMAGE_ROLE = Qt.ItemDataRole.UserRole + 11   # path file gambar (kolom gambar); "" = tanpa gambar
 IMAGE_COL_WIDTH = 72
+CHECK_COL_WIDTH = 44                          # lebar kolom kotak centang (pilih baris)
+
+
+def paint_checkbox(p: QPainter, rect: QRect, state: Qt.CheckState) -> None:
+    """Kotak centang bergaya aplikasi di tengah [rect]: kosong, dicentang (biru + ✓), atau sebagian (biru + garis)."""
+    k = theme.c()
+    s = 18.0
+    box = QRectF(rect.center().x() - s / 2 + 0.5, rect.center().y() - s / 2 + 0.5, s, s)
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    on = state != Qt.CheckState.Unchecked
+    if on:
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(theme.PRIMARY))
+    else:
+        p.setPen(QPen(QColor(k["muted"]), 1.4))
+        p.setBrush(QColor(k["surface"]))
+    p.drawRoundedRect(box, 4.5, 4.5)
+    if on:
+        pen = QPen(QColor("#FFFFFF"), 2.2)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        if state == Qt.CheckState.Checked:
+            path = QPainterPath()
+            path.moveTo(box.left() + 4.4, box.center().y() + 0.3)
+            path.lineTo(box.left() + 7.6, box.bottom() - 4.6)
+            path.lineTo(box.right() - 4.0, box.top() + 5.0)
+            p.drawPath(path)
+        else:
+            p.drawLine(QPointF(box.left() + 4.5, box.center().y()), QPointF(box.right() - 4.5, box.center().y()))
+    p.restore()
+
+
+class _CheckHeader(QHeaderView):
+    """Kolom kotak centang di kiri tabel (memakai header vertikal). Klik kotak = pilih/batalkan baris itu
+    tanpa menghapus pilihan baris lain."""
+
+    def __init__(self, table: "DataTable"):
+        super().__init__(Qt.Orientation.Vertical, table)
+        self.table = table
+        self.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        self.setDefaultSectionSize(42)
+        self.setHighlightSections(False)
+        self.setFixedWidth(CHECK_COL_WIDTH)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Centang untuk memilih")
+
+    def sizeHint(self):  # noqa: N802 - nama dari Qt
+        return QSize(CHECK_COL_WIDTH, super().sizeHint().height())
+
+    def paintSection(self, painter, rect, logical):  # noqa: N802 - nama dari Qt
+        k = theme.c()
+        on = self.table.is_row_checked(logical)
+        painter.save()
+        painter.fillRect(rect, QColor(k["select"] if on else k["surface"]))
+        painter.fillRect(rect.adjusted(0, rect.height() - 1, 0, 0), QColor(k["border"]))
+        painter.restore()
+        paint_checkbox(painter, rect, Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+
+    def mousePressEvent(self, event):  # noqa: N802 - nama dari Qt
+        if event.button() == Qt.MouseButton.LeftButton:
+            row = self.logicalIndexAt(event.position().toPoint())
+            if row >= 0:
+                self.table.toggle_row(row)
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event):  # noqa: N802 - nama dari Qt
+        self.mousePressEvent(event)  # klik cepat dua kali = dua kali centang/batal, seperti kotak centang biasa
+
+    def mouseReleaseEvent(self, event):  # noqa: N802 - nama dari Qt
+        event.accept()
 
 
 @dataclass(frozen=True)
@@ -68,7 +143,9 @@ class FilterRow(QWidget):
 
     def adjust(self) -> None:
         hh = self.table.horizontalHeader()
-        offset = self.table.frameWidth()
+        vh = self.table.verticalHeader()
+        # Geser sejauh bingkai + kolom kotak centang (header vertikal) bila tampil.
+        offset = self.table.frameWidth() + (vh.width() if not vh.isHidden() else 0)
         h = self.height() - 10
         for logical, e in enumerate(self.editors):
             x = hh.sectionViewportPosition(logical) + offset
@@ -255,6 +332,78 @@ class DataTable(QTableView):
     def current_data(self):
         sel = self.selected_data()
         return sel[0] if sel else None
+
+    # ------------------------------------------------------------ kotak centang
+    def enable_checkboxes(self) -> None:
+        """Tampilkan kotak centang di kiri setiap baris dan kotak "Pilih semua" di pojok kiri atas (sejajar judul kolom).
+        Centang = baris dipilih (memakai pilihan tabel yang sama dengan klik/Ctrl/Shift)."""
+        self.check_header = _CheckHeader(self)
+        self.setVerticalHeader(self.check_header)
+        self.check_header.show()
+        self.setCornerButtonEnabled(True)
+        self.corner = next((b for b in self.findChildren(QAbstractButton)
+                            if b.metaObject().className() == "QTableCornerButton"), None)
+        if self.corner is not None:
+            self.corner.installEventFilter(self)
+            self.corner.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.corner.setToolTip("Pilih semua / batalkan semua")
+        self.selectionModel().selectionChanged.connect(lambda *_: self._refresh_checks())
+        self.filtered.connect(self._refresh_checks)
+        self.filter_row.adjust()
+
+    def is_row_checked(self, proxy_row: int) -> bool:
+        sm = self.selectionModel()
+        return sm is not None and sm.isRowSelected(proxy_row, QModelIndex())
+
+    def toggle_row(self, proxy_row: int) -> None:
+        """Centang/batalkan satu baris; pilihan baris lain tetap."""
+        idx = self.proxy.index(proxy_row, 0)
+        if not idx.isValid():
+            return
+        sm = self.selectionModel()
+        sm.select(idx, QItemSelectionModel.SelectionFlag.Toggle | QItemSelectionModel.SelectionFlag.Rows)
+        sm.setCurrentIndex(idx, QItemSelectionModel.SelectionFlag.NoUpdate)
+
+    def select_all_state(self) -> Qt.CheckState:
+        """Status kotak "Pilih semua": kosong, sebagian, atau semua baris yang tampil dipilih."""
+        shown = self.proxy.rowCount()
+        n = len(self.selectionModel().selectedRows()) if self.selectionModel() else 0
+        if n == 0 or shown == 0:
+            return Qt.CheckState.Unchecked
+        return Qt.CheckState.Checked if n >= shown else Qt.CheckState.PartiallyChecked
+
+    def toggle_all(self) -> None:
+        """Semua tercentang → batalkan semua; selain itu → pilih semua baris yang tampil (hasil pencarian)."""
+        if self.select_all_state() == Qt.CheckState.Checked:
+            self.clearSelection()
+        else:
+            self.selectAll()
+
+    def _refresh_checks(self) -> None:
+        vh = self.verticalHeader()
+        if vh is not None:
+            vh.viewport().update()
+        if getattr(self, "corner", None) is not None:
+            self.corner.update()
+
+    def eventFilter(self, obj, event):  # noqa: N802 - nama dari Qt
+        if obj is getattr(self, "corner", None):
+            t = event.type()
+            if t == QEvent.Type.Paint:
+                k = theme.c()
+                p = QPainter(obj)
+                p.fillRect(obj.rect(), QColor(k["surface"]))
+                p.fillRect(obj.rect().adjusted(0, obj.height() - 1, 0, 0), QColor(k["border"]))
+                paint_checkbox(p, obj.rect(), self.select_all_state())
+                p.end()
+                return True
+            if t in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick):
+                if event.button() == Qt.MouseButton.LeftButton:
+                    self.toggle_all()
+                return True
+            if t == QEvent.Type.MouseButtonRelease:
+                return True
+        return super().eventFilter(obj, event)
 
     def paintEvent(self, event):  # noqa: N802 - nama dari Qt
         super().paintEvent(event)
