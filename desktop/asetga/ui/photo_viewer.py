@@ -129,7 +129,11 @@ class PhotoViewerDialog(QDialog):
         v.setSpacing(0)
 
         bar = QWidget()
-        bar.setStyleSheet(f"background: {k['surface']}; border-bottom: 1px solid {k['border']};")
+        # Gaya hanya untuk bilah ini (#photoBar). Tanpa pemilih, latar putih ikut menimpa tombol di dalamnya
+        # sehingga tombol Unduh (teks putih) tidak terlihat.
+        bar.setObjectName("photoBar")
+        bar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        bar.setStyleSheet(f"QWidget#photoBar {{ background: {k['surface']}; border-bottom: 1px solid {k['border']}; }}")
         h = QHBoxLayout(bar)
         h.setContentsMargins(18, 10, 14, 10)
         h.setSpacing(8)

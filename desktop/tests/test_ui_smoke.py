@@ -555,6 +555,15 @@ def test_aset_kotak_centang_dan_foto_zoom_unduh(win, app, monkeypatch, tmp_path)
     dlg.view.fit()
     assert abs(dlg.view.scale_now() - fit) < 1e-6 and dlg.view.fitted
     dlg.grab()
+    # Tombol Unduh harus tampil biru (bukan tertimpa latar putih bilah atas).
+    from PySide6.QtGui import QColor
+    from asetga.ui import theme
+    img = dlg.download_btn.grab().toImage()
+    blue = QColor(theme.PRIMARY)
+    near = sum(1 for x in range(img.width()) for y in range(img.height())
+               if abs(img.pixelColor(x, y).red() - blue.red()) < 40 and abs(img.pixelColor(x, y).green() - blue.green()) < 40
+               and abs(img.pixelColor(x, y).blue() - blue.blue()) < 40)
+    assert near > img.width() * img.height() * 0.3, "Tombol Unduh tidak berwarna biru"
     # Unduh: nama yang disarankan = kode aset.
     suggested = []
     monkeypatch.setattr(photo_viewer.QFileDialog, "getSaveFileName",
