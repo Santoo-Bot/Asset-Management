@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 sealed interface StockListEvent {
     data class OpenItem(val id: String) : StockListEvent
@@ -48,7 +50,7 @@ class StockListViewModel @Inject constructor(
     private val repo: StockRepository,
     session: SessionManager,
 ) : ViewModel() {
-    val canEdit = session.currentUser?.role?.canEditData == true
+    val canEdit = session.currentUser?.can(AppModule.STOCK, Access.CREATE) == true
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -88,7 +90,7 @@ class ItemDetailViewModel @Inject constructor(
     session: SessionManager,
 ) : ViewModel() {
     val itemId = savedStateHandle.toRoute<ItemDetailRoute>().id
-    val canEdit = session.currentUser?.role?.canEditData == true
+    val canEdit = session.currentUser?.can(AppModule.STOCK, Access.UPDATE) == true
 
     val item: StateFlow<StockItem?> = repo.observeItem(itemId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -122,7 +124,7 @@ class ItemDetailViewModel @Inject constructor(
         }
     }
 
-    val canDelete = session.currentUser?.role?.canManageMaster == true
+    val canDelete = session.currentUser?.can(AppModule.STOCK, Access.DELETE) == true
 
     private val _deleted = Channel<Unit>(Channel.BUFFERED)
     /** Dipancarkan setelah barang dihapus permanen; layar ditutup. */

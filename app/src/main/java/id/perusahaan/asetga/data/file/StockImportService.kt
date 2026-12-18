@@ -24,6 +24,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 data class StockImportResult(val imported: Int, val failed: List<StockImportTemplate.Row>)
 
@@ -78,7 +80,7 @@ class StockImportService @Inject constructor(
     }
 
     suspend fun commit(preview: StockImportTemplate.Preview, onProgress: (Int, Int) -> Unit = { _, _ -> }): AppResult<StockImportResult> {
-        if (session.currentUser?.role?.canEditData != true) return AppResult.Failure("Anda tidak memiliki akses untuk import")
+        if (session.currentUser?.can(AppModule.STOCK, Access.CREATE) != true) return AppResult.Failure("Anda tidak memiliki akses untuk import")
         val valid = preview.valid
         val failed = mutableListOf<StockImportTemplate.Row>()
         var imported = 0

@@ -74,7 +74,7 @@ fun MasterListScreen(
         topBar = { AppTopBar(type.label, onBack = onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (vm.canEdit) {
+            if (vm.canCreate) {
                 ExtendedFloatingActionButton(
                     onClick = vm::openNew,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -96,7 +96,7 @@ fun MasterListScreen(
                 EmptyState(
                     icon = type.icon(),
                     title = if (state.query.isBlank()) "Belum ada ${type.singular}" else "Tidak ditemukan",
-                    message = if (vm.canEdit && state.query.isBlank()) "Ketuk Tambah untuk membuat data baru." else null,
+                    message = if (vm.canCreate && state.query.isBlank()) "Ketuk Tambah untuk membuat data baru." else null,
                 )
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -123,6 +123,8 @@ fun MasterListScreen(
             activeRow = state.rows.firstOrNull { it.id == ed.form.id },
             divisions = divisions,
             onChange = vm::updateForm,
+            canSave = if (ed.form.id.isEmpty()) vm.canCreate else vm.canUpdate,
+            canDelete = vm.canDelete,
             onSave = vm::save,
             onDelete = vm::delete,
             onDismiss = vm::closeEditor,
@@ -138,6 +140,8 @@ private fun MasterEditorSheet(
     activeRow: MasterRow?,
     divisions: List<Division>,
     onChange: ((MasterForm) -> MasterForm) -> Unit,
+    canSave: Boolean,
+    canDelete: Boolean,
     onSave: () -> Unit,
     onDelete: (MasterRow) -> Unit,
     onDismiss: () -> Unit,
@@ -191,10 +195,12 @@ private fun MasterEditorSheet(
             }
             state.message?.let { ErrorBanner(it) }
             Spacer(Modifier.height(8.dp))
-            Button(onClick = onSave, enabled = !state.saving, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text(if (state.saving) "Menyimpan…" else "Simpan")
+            if (canSave) {
+                Button(onClick = onSave, enabled = !state.saving, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Text(if (state.saving) "Menyimpan…" else "Simpan")
+                }
             }
-            if (activeRow != null) {
+            if (activeRow != null && canDelete) {
                 OutlinedButton(
                     onClick = { confirmDelete = true },
                     enabled = !state.saving,

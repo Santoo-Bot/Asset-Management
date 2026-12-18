@@ -32,6 +32,8 @@ import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 internal fun OpnameSessionRow.toDomain() = OpnameSession(id, name, opnameDate, startedAt, finishedAt, startedBy, note, total, found, damaged, outside)
 internal fun OpnameItemRow.toDomain() = OpnameItem(
@@ -56,7 +58,7 @@ class OpnameRepositoryImpl @Inject constructor(
     override fun observeAssetIds(sessionId: String): Flow<Set<String>> = dao.observeAssetIds(sessionId).map { it.toSet() }
 
     override suspend fun create(name: String, date: LocalDate, note: String?): AppResult<String> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.OPNAME, Access.CREATE)?.let { return it }
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return AppResult.Failure("Nama sesi wajib diisi", mapOf(FIELD_NAME to "Wajib diisi"))
         val now = clock.millis()
@@ -79,7 +81,7 @@ class OpnameRepositoryImpl @Inject constructor(
         addInternal(sessionId, assetIds, "dipilih manual")
 
     private suspend fun addInternal(sessionId: String, assetIds: List<String>, source: String): AppResult<OpnameAddResult> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.OPNAME, Access.UPDATE)?.let { return it }
         val (s, error) = openSession(sessionId)
         if (error != null) return error
         val requested = assetIds.distinct()
@@ -137,7 +139,7 @@ class OpnameRepositoryImpl @Inject constructor(
         addInternal(sessionId, preview.valid.mapNotNull { it.assetId }, "upload Excel")
 
     override suspend fun removeItem(sessionId: String, itemId: String): AppResult<Unit> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.OPNAME, Access.UPDATE)?.let { return it }
         val (_, error) = openSession(sessionId)
         if (error != null) return error
         if (dao.deleteItem(sessionId, itemId) == 0) return AppResult.Failure("Aset tidak ada di sesi ini")
@@ -145,7 +147,7 @@ class OpnameRepositoryImpl @Inject constructor(
     }
 
     override suspend fun scan(sessionId: String, code: String): OpnameScanOutcome {
-        if (session.currentUser?.role?.canEditData != true) return OpnameScanOutcome.Error("Anda tidak memiliki akses")
+        if (session.currentUser?.can(AppModule.OPNAME, Access.UPDATE) != true) return OpnameScanOutcome.Error("Anda tidak memiliki akses")
         val (_, error) = openSession(sessionId)
         if (error != null) return OpnameScanOutcome.Error(error.message)
         val clean = code.trim()
@@ -182,7 +184,7 @@ class OpnameRepositoryImpl @Inject constructor(
     }
 
     override suspend fun updateItem(sessionId: String, itemId: String, found: Boolean, condition: AssetCondition?, note: String?): AppResult<Unit> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.OPNAME, Access.UPDATE)?.let { return it }
         val (_, error) = openSession(sessionId)
         if (error != null) return error
         val item = dao.getItem(itemId)?.takeIf { it.sessionId == sessionId } ?: return AppResult.Failure("Aset tidak ada di sesi ini")
@@ -201,7 +203,7 @@ class OpnameRepositoryImpl @Inject constructor(
     }
 
     override suspend fun finish(sessionId: String, note: String): AppResult<Unit> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.OPNAME, Access.UPDATE)?.let { return it }
         val (s, error) = openSession(sessionId)
         if (error != null) return error
         s!!
@@ -217,7 +219,7 @@ class OpnameRepositoryImpl @Inject constructor(
     }
 
     override suspend fun delete(sessionId: String): AppResult<Unit> {
-        session.denyUnless { it.canManageMaster }?.let { return it }
+        session.denyUnless(AppModule.OPNAME, Access.DELETE)?.let { return it }
         val s = dao.getSession(sessionId) ?: return AppResult.Failure("Sesi tidak ditemukan")
         db.withTransaction {
             dao.deleteItems(sessionId)

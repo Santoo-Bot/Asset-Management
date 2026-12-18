@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.io.File
 import javax.inject.Inject
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -50,8 +52,8 @@ class AssetListViewModel @Inject constructor(
     private val labelSelection: LabelSelection,
 ) : ViewModel() {
 
-    val canEdit: Boolean = session.currentUser?.role?.canEditData == true
-    val canDelete: Boolean = session.currentUser?.role?.canManageMaster == true
+    val canEdit: Boolean = session.currentUser?.can(AppModule.ASSET, Access.CREATE) == true
+    val canDelete: Boolean = session.currentUser?.can(AppModule.ASSET, Access.DELETE) == true
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages: Flow<String> = _messages.receiveAsFlow()

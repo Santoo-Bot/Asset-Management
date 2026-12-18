@@ -44,6 +44,8 @@ import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 internal fun AssetEntity.toDomain() = Asset(
     id, code, name, categoryId, brandModel, serialNumber, acquisitionDate, acquisitionCost, locationId, departmentId,
@@ -120,7 +122,7 @@ class AssetRepositoryImpl @Inject constructor(
     }
 
     override suspend fun save(input: AssetInput): AppResult<Asset> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.ASSET, if (input.id == null) Access.CREATE else Access.UPDATE)?.let { return it }
         val errors = AssetValidator.validate(input, today()).toMutableMap()
         if (errors.isNotEmpty()) return AppResult.Failure("Periksa kembali isian", errors)
 
@@ -241,7 +243,7 @@ class AssetRepositoryImpl @Inject constructor(
     }
 
     override suspend fun dispose(id: String, date: LocalDate, value: Long?, note: String): AppResult<Unit> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.ASSET, Access.UPDATE)?.let { return it }
         val old = dao.getById(id)?.takeIf { it.deletedAt == null } ?: return AppResult.Failure("Aset tidak ditemukan")
         if (old.status == AssetStatus.WRITE_OFF) return AppResult.Failure("Aset sudah berstatus Write Off")
         if (date.isAfter(today())) return AppResult.Failure("Tanggal tidak boleh di masa depan")
@@ -268,7 +270,7 @@ class AssetRepositoryImpl @Inject constructor(
     }
 
     override suspend fun delete(ids: List<String>, reason: String): AppResult<PurgeResult> {
-        session.denyUnless { it.canManageMaster }?.let { return AppResult.Failure("Hanya Admin GA yang dapat menghapus aset") }
+        session.denyUnless(AppModule.ASSET, Access.DELETE, "Anda tidak memiliki akses untuk menghapus aset")?.let { return it }
         if (reason.isBlank()) return AppResult.Failure("Alasan penghapusan wajib diisi")
         var count = 0
         val photos = mutableListOf<String>()

@@ -26,6 +26,8 @@ data class UserEntity(
     val updatedAt: Long,
     val deletedAt: Long? = null,
     val syncState: SyncState = SyncState.PENDING,
+    /** Hak akses kustom per modul, mis. "ASSET=RCUD;STOCK=R" (Permissions.encode). null = templat peran. v14. */
+    val permissions: String? = null,
 )
 
 @Entity(

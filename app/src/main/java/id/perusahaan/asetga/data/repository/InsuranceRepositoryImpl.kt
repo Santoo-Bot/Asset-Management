@@ -34,6 +34,8 @@ import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 @Singleton
 class InsuranceRepositoryImpl @Inject constructor(
@@ -71,7 +73,7 @@ class InsuranceRepositoryImpl @Inject constructor(
     }
 
     override suspend fun savePolicy(input: PolicyInput): AppResult<String> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.INSURANCE, if (input.id == null) Access.CREATE else Access.UPDATE)?.let { return it }
         val errors = OperationValidator.validatePolicy(input).toMutableMap()
         val number = input.policyNumber.trim()
         if (OperationValidator.FIELD_POLICY_NUMBER !in errors && dao.countByNumber(number, input.id ?: "") > 0) {
@@ -120,7 +122,7 @@ class InsuranceRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deletePolicy(id: String): AppResult<Unit> {
-        session.denyUnless { it.canManageMaster }?.let { return AppResult.Failure("Hanya Admin GA yang dapat menghapus polis") }
+        session.denyUnless(AppModule.INSURANCE, Access.DELETE, "Anda tidak memiliki akses untuk menghapus polis")?.let { return it }
         val p = dao.getPolicy(id) ?: return AppResult.Failure("Polis tidak ditemukan")
         // Hapus permanen: polis & keterkaitan asetnya. Aset sendiri tidak terhapus.
         db.withTransaction {
@@ -138,7 +140,7 @@ class InsuranceRepositoryImpl @Inject constructor(
 
     /** Tambah aset (dengan nilai pertanggungan opsional). Aset yang sudah ada di polis tidak digandakan. */
     private suspend fun addInternal(policyId: String, items: Map<String, Long?>, source: String): AppResult<AddAssetsResult> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.INSURANCE, Access.UPDATE)?.let { return it }
         val policy = dao.getPolicy(policyId)?.takeIf { it.deletedAt == null } ?: return AppResult.Failure("Polis tidak ditemukan")
         if (items.isEmpty()) return AppResult.Success(AddAssetsResult(0, 0))
         val now = clock.millis()
@@ -173,7 +175,7 @@ class InsuranceRepositoryImpl @Inject constructor(
     }
 
     override suspend fun removeAsset(policyId: String, assetId: String): AppResult<Unit> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.INSURANCE, Access.UPDATE)?.let { return it }
         val policy = dao.getPolicy(policyId) ?: return AppResult.Failure("Polis tidak ditemukan")
         val asset = assetDao.getById(assetId)
         val removed = db.withTransaction {
@@ -186,7 +188,7 @@ class InsuranceRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setSumInsured(policyId: String, assetId: String, value: Long?): AppResult<Unit> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.INSURANCE, Access.UPDATE)?.let { return it }
         if (value != null && value < 0) return AppResult.Failure("Nilai tidak valid")
         val old = dao.items(policyId).firstOrNull { it.assetId == assetId } ?: return AppResult.Failure("Aset tidak ada di polis")
         db.withTransaction {

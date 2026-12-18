@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 // ---------------- Daftar polis ----------------
 
@@ -54,7 +56,7 @@ class InsuranceListViewModel @Inject constructor(
     master: MasterDataRepository,
     session: SessionManager,
 ) : ViewModel() {
-    val canEdit = session.currentUser?.role?.canEditData == true
+    val canEdit = session.currentUser?.can(AppModule.INSURANCE, Access.CREATE) == true
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
     private val _status = MutableStateFlow<PolicyStatus?>(null)
@@ -148,8 +150,8 @@ class PolicyDetailViewModel @Inject constructor(
     session: SessionManager,
 ) : ViewModel() {
     val policyId = savedStateHandle.toRoute<PolicyDetailRoute>().id
-    val canEdit = session.currentUser?.role?.canEditData == true
-    val canDelete = session.currentUser?.role?.canManageMaster == true
+    val canEdit = session.currentUser?.can(AppModule.INSURANCE, Access.UPDATE) == true
+    val canDelete = session.currentUser?.can(AppModule.INSURANCE, Access.DELETE) == true
 
     val policy: StateFlow<InsurancePolicy?> = repo.observePolicy(policyId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

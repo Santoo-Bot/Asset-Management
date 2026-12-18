@@ -7,7 +7,11 @@ import id.perusahaan.asetga.data.repository.LoginThrottle
 import id.perusahaan.asetga.data.repository.MasterDataRepositoryImpl
 import id.perusahaan.asetga.data.repository.SettingsRepositoryImpl
 import id.perusahaan.asetga.data.repository.UserRepositoryImpl
+import id.perusahaan.asetga.domain.model.Access
+import id.perusahaan.asetga.domain.model.AppModule
 import id.perusahaan.asetga.domain.model.AppResult
+import id.perusahaan.asetga.domain.model.PermissionEdits
+import id.perusahaan.asetga.domain.model.Permissions
 import id.perusahaan.asetga.domain.model.AuditEntityType
 import id.perusahaan.asetga.domain.model.Category
 import id.perusahaan.asetga.domain.model.Department
@@ -201,5 +205,50 @@ class RepositoryTest {
         assertTrue(users.deleteUser(admin.id) is AppResult.Success) // masih ada admin lain
         session.login(staf.copy(role = Role.STAFF))
         assertTrue(users.deleteUser(admin2.id) is AppResult.Failure) // bukan admin
+    }
+
+    @Test fun `hak akses kustom per modul disimpan, berlaku, dan tercatat di audit`() = runTest {
+        val admin = createAdmin()
+        // Staf dengan tambahan hak Tambah master data (di luar templat Staf GA).
+        val custom = PermissionEdits.toggle(Permissions.forRole(Role.STAFF), AppModule.MASTER, Access.CREATE)
+        val staf = (users.createUser("staf", "Staf", Role.STAFF, "staf12345", custom) as AppResult.Success).value
+        assertTrue(staf.customPermissions)
+        assertEquals("Kustom", staf.roleLabel)
+        assertTrue(staf.can(AppModule.MASTER, Access.CREATE))
+        assertTrue(!staf.can(AppModule.MASTER, Access.DELETE))
+
+        session.login(staf)
+        val loc = (master.saveLocation(Location("", "Gudang Baru", null)) as AppResult.Success).value
+        assertTrue(master.saveLocation(loc.copy(name = "Gudang Lama")) is AppResult.Failure) // tanpa Ubah
+        assertTrue(master.delete(MasterType.LOCATION, loc.id) is AppResult.Failure) // tanpa Hapus
+
+        // Admin mengembalikan ke templat: tersimpan null, label kembali "Staf GA"; audit hanya modul yang berubah.
+        session.login(admin)
+        val back = (users.updateUser(staf.id, staf.fullName, Role.STAFF, true, Permissions.forRole(Role.STAFF)) as AppResult.Success).value
+        assertEquals(null, db.userDao().getById(staf.id)!!.permissions)
+        assertEquals("Staf GA", back.roleLabel)
+        val log = audit.observeForEntity(AuditEntityType.USER, staf.id).first().first { it.changes.isNotEmpty() }
+        val akses = log.changes.filter { it.field.startsWith("Akses ") }
+        assertEquals(listOf("Akses Master data"), akses.map { it.field })
+        assertEquals("Lihat, Tambah", akses.single().oldValue)
+        assertEquals("Lihat", akses.single().newValue)
+    }
+
+    @Test fun `harus tetap ada pengguna aktif dengan akses penuh modul pengguna`() = runTest {
+        val admin = createAdmin()
+        // Admin melepas centang Hapus Pengguna dari dirinya sendiri → tidak ada pengelola penuh lagi.
+        val noDelete = PermissionEdits.toggle(admin.permissions, AppModule.USERS, Access.DELETE)
+        val r = users.updateUser(admin.id, admin.fullName, Role.ADMIN, true, noDelete)
+        assertTrue(r is AppResult.Failure)
+        assertEquals(UserRepositoryImpl.MSG_LAST_MANAGER, (r as AppResult.Failure).message)
+        // Viewer kustom dengan akses penuh Pengguna menjadi pengelola kedua → baru boleh.
+        var manager = Permissions.forRole(Role.VIEWER)
+        manager = PermissionEdits.toggleModule(manager, AppModule.USERS)
+        val viewer = (users.createUser("pengelola", "Pengelola", Role.VIEWER, "kelola1234", manager) as AppResult.Success).value
+        assertTrue(viewer.permissions.hasFull(AppModule.USERS))
+        assertTrue(users.updateUser(admin.id, admin.fullName, Role.ADMIN, true, noDelete) is AppResult.Success)
+        // Admin tanpa akses penuh boleh dihapus selama masih ada pengelola penuh lain.
+        session.login(viewer)
+        assertTrue(users.deleteUser(admin.id) is AppResult.Success)
     }
 }

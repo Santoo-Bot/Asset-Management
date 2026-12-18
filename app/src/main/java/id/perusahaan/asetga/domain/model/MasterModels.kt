@@ -55,7 +55,15 @@ data class User(
     val role: Role,
     val hasPin: Boolean,
     val isActive: Boolean,
-)
+    /** Hak akses per modul; bawaan = templat peran. */
+    val permissions: Permissions = Permissions.forRole(role),
+    /** true bila centang hak akses berbeda dari templat peran (label peran tampil "Kustom"). */
+    val customPermissions: Boolean = false,
+) {
+    fun can(module: AppModule, access: Access): Boolean = isActive && permissions.can(module, access)
+
+    val roleLabel: String get() = if (customPermissions) "Kustom" else role.label
+}
 
 /** Satu field yang berubah: nilai lama → nilai baru (null = kosong). */
 data class FieldChange(val field: String, val oldValue: String?, val newValue: String?)

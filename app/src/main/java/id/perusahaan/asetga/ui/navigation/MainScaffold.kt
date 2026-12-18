@@ -73,6 +73,9 @@ import id.perusahaan.asetga.ui.feature.stock.ItemFormScreen
 import id.perusahaan.asetga.ui.feature.stock.StockListScreen
 import id.perusahaan.asetga.ui.feature.settings.SettingsScreen
 import id.perusahaan.asetga.ui.feature.users.UsersScreen
+import id.perusahaan.asetga.domain.model.Access
+import id.perusahaan.asetga.domain.model.AppModule
+import androidx.compose.runtime.remember
 import kotlin.reflect.KClass
 
 private data class TopLevel(
@@ -81,15 +84,20 @@ private data class TopLevel(
     val label: String,
     val icon: ImageVector,
     val selectedIcon: ImageVector,
+    /** Modul yang wajib bisa dilihat agar tab tampil; null = selalu tampil. */
+    val module: AppModule?,
 )
 
 private val topLevels = listOf(
-    TopLevel(DashboardRoute, DashboardRoute::class, "Beranda", Icons.Outlined.Dashboard, Icons.Filled.Dashboard),
-    TopLevel(AssetsRoute, AssetsRoute::class, "Aset", Icons.Outlined.Inventory2, Icons.Filled.Inventory2),
-    TopLevel(ScanRoute, ScanRoute::class, "Scan", Icons.Filled.QrCodeScanner, Icons.Filled.QrCodeScanner),
-    TopLevel(StockRoute, StockRoute::class, "Stok", Icons.Outlined.Inventory, Icons.Filled.Inventory),
-    TopLevel(MoreRoute, MoreRoute::class, "Lainnya", Icons.Filled.Menu, Icons.Filled.Menu),
+    TopLevel(DashboardRoute, DashboardRoute::class, "Beranda", Icons.Outlined.Dashboard, Icons.Filled.Dashboard, AppModule.DASHBOARD),
+    TopLevel(AssetsRoute, AssetsRoute::class, "Aset", Icons.Outlined.Inventory2, Icons.Filled.Inventory2, AppModule.ASSET),
+    TopLevel(ScanRoute, ScanRoute::class, "Scan", Icons.Filled.QrCodeScanner, Icons.Filled.QrCodeScanner, AppModule.LABEL),
+    TopLevel(StockRoute, StockRoute::class, "Stok", Icons.Outlined.Inventory, Icons.Filled.Inventory, AppModule.STOCK),
+    TopLevel(MoreRoute, MoreRoute::class, "Lainnya", Icons.Filled.Menu, Icons.Filled.Menu, null),
 )
+
+/** Tab bawah yang boleh dilihat pengguna (centang Lihat per modul). */
+private fun visibleTopLevels(user: User) = topLevels.filter { it.module == null || user.can(it.module, Access.READ) }
 
 private fun NavDestination?.isTopLevel(): Boolean = this != null && topLevels.any { hasRoute(it.routeClass) }
 
@@ -99,15 +107,18 @@ fun MainScaffold(user: User) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val destination = backStack?.destination
+    val tabs = visibleTopLevels(user)
+    // Halaman awal = tab pertama yang boleh dilihat (Lainnya selalu ada). Dihitung sekali agar NavHost tidak dibuat ulang.
+    val start = remember { tabs.first().route }
 
     Scaffold(
         bottomBar = {
             if (destination.isTopLevel()) {
-                BottomBar(destination, onSelect = { nav.navigateTopLevel(it) })
+                BottomBar(tabs, destination, onSelect = { nav.navigateTopLevel(it) })
             }
         },
     ) { padding ->
-        NavHost(nav, startDestination = DashboardRoute, modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
+        NavHost(nav, startDestination = start, modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
             composable<DashboardRoute> {
                 DashboardScreen(
                     userName = user.fullName,
@@ -139,9 +150,10 @@ fun MainScaffold(user: User) {
                     onBack = nav::navigateUp,
                     onEdit = { nav.navigate(AssetFormRoute(it)) },
                     onPrintLabel = { nav.navigate(LabelRoute) },
-                    extraActions = { assetId, canEdit ->
+                    extraActions = { assetId, _ ->
                         AssetOperationActions(
-                            canEdit = canEdit,
+                            canMutate = user.can(AppModule.MUTATION, Access.CREATE),
+                            canService = user.can(AppModule.SERVICE, Access.CREATE),
                             onMutation = { nav.navigate(MutationFormRoute(assetId)) },
                             onService = { nav.navigate(ServiceFormRoute(assetId)) },
                         )
@@ -149,7 +161,7 @@ fun MainScaffold(user: User) {
                     extraSections = { assetId ->
                         AssetInsuranceSection(onOpenPolicy = { nav.navigate(PolicyDetailRoute(it)) })
                         AssetOperationsSection(
-                            canEdit = user.role.canEditData,
+                            canEdit = user.can(AppModule.SERVICE, Access.UPDATE),
                             onEditService = { serviceId -> nav.navigate(ServiceFormRoute(assetId, serviceId)) },
                         )
                     },
@@ -311,9 +323,9 @@ private fun NavHostController.navigateTopLevel(route: Any) {
 }
 
 @Composable
-private fun BottomBar(destination: NavDestination?, onSelect: (Any) -> Unit) {
+private fun BottomBar(tabs: List<TopLevel>, destination: NavDestination?, onSelect: (Any) -> Unit) {
     NavigationBar {
-        topLevels.forEach { item ->
+        tabs.forEach { item ->
             val selected = destination?.hierarchy?.any { it.hasRoute(item.routeClass) } == true
             val isScan = item.routeClass == ScanRoute::class
             NavigationBarItem(

@@ -4,9 +4,12 @@ import androidx.room.withTransaction
 import id.perusahaan.asetga.data.local.AppDatabase
 import id.perusahaan.asetga.data.local.dao.UserDao
 import id.perusahaan.asetga.data.local.entity.UserEntity
+import id.perusahaan.asetga.domain.model.Access
+import id.perusahaan.asetga.domain.model.AppModule
 import id.perusahaan.asetga.domain.model.AppResult
 import id.perusahaan.asetga.domain.model.AuditAction
 import id.perusahaan.asetga.domain.model.AuditEntityType
+import id.perusahaan.asetga.domain.model.Permissions
 import id.perusahaan.asetga.domain.model.Role
 import id.perusahaan.asetga.domain.model.SyncState
 import id.perusahaan.asetga.domain.model.User
@@ -70,10 +73,17 @@ class UserRepositoryImpl @Inject constructor(
         return ok
     }
 
-    override suspend fun createUser(username: String, fullName: String, role: Role, password: String): AppResult<User> {
+    override suspend fun createUser(
+        username: String,
+        fullName: String,
+        role: Role,
+        password: String,
+        permissions: Permissions?,
+    ): AppResult<User> {
         val isFirstUser = dao.count() == 0
         if (isFirstUser && role != Role.ADMIN) return AppResult.Failure("Pengguna pertama harus Admin GA")
-        if (!isFirstUser) session.denyUnless { it.canManageUsers }?.let { return it }
+        if (!isFirstUser) session.denyUnless(AppModule.USERS, Access.CREATE)?.let { return it }
+        val stored = if (isFirstUser) null else storedPermissions(role, permissions)
 
         val uname = username.trim().lowercase()
         val errors = buildMap {
@@ -94,38 +104,49 @@ class UserRepositoryImpl @Inject constructor(
             passwordHash = hash,
             createdAt = now,
             updatedAt = now,
+            permissions = stored,
         )
+        val domain = entity.toDomain()
         db.withTransaction {
             dao.insert(entity)
-            audit.log(AuditEntityType.USER, entity.id, AuditAction.CREATE, "Pengguna ${entity.fullName} (${role.label}) ditambahkan")
+            audit.log(AuditEntityType.USER, entity.id, AuditAction.CREATE, "Pengguna ${entity.fullName} (${domain.roleLabel}) ditambahkan")
         }
-        return AppResult.Success(entity.toDomain())
+        return AppResult.Success(domain)
     }
 
-    override suspend fun updateUser(id: String, fullName: String, role: Role, isActive: Boolean): AppResult<User> {
-        session.denyUnless { it.canManageUsers }?.let { return it }
+    override suspend fun updateUser(
+        id: String,
+        fullName: String,
+        role: Role,
+        isActive: Boolean,
+        permissions: Permissions?,
+    ): AppResult<User> {
+        session.denyUnless(AppModule.USERS, Access.UPDATE)?.let { return it }
         val old = dao.getById(id) ?: return AppResult.Failure("Pengguna tidak ditemukan")
         if (fullName.isBlank()) return AppResult.Failure("Periksa kembali isian", mapOf(FIELD_FULL_NAME to "Nama lengkap wajib diisi"))
-
-        val losesAdmin = old.role == Role.ADMIN && old.isActive && (role != Role.ADMIN || !isActive)
-        if (losesAdmin && dao.countActiveByRole(Role.ADMIN) <= 1) {
-            return AppResult.Failure("Harus ada minimal satu Admin GA yang aktif")
-        }
         if (id == session.currentUser?.id && !isActive) return AppResult.Failure("Anda tidak dapat menonaktifkan akun sendiri")
 
         val updated = old.copy(
             fullName = fullName.trim(),
             role = role,
             isActive = isActive,
+            permissions = storedPermissions(role, permissions),
             updatedAt = clock.millis(),
             syncState = SyncState.PENDING,
         )
+        if (!keepsManager(replace = updated)) return AppResult.Failure(MSG_LAST_MANAGER)
+        val oldDomain = old.toDomain()
+        val newDomain = updated.toDomain()
         db.withTransaction {
             dao.update(updated)
             val changes = ChangeSet().apply {
                 field("Nama", old.fullName, updated.fullName)
-                field("Peran", old.role.label, updated.role.label)
+                field("Peran", oldDomain.roleLabel, newDomain.roleLabel)
                 field("Aktif", old.isActive, updated.isActive)
+                // Hanya modul yang centangnya berubah: "Akses Aset": "Lihat" → "Lihat, Tambah".
+                oldDomain.permissions.diff(newDomain.permissions).forEach { (module, before, after) ->
+                    field("Akses $module", before, after)
+                }
             }
             if (!changes.isEmpty()) {
                 audit.log(AuditEntityType.USER, id, AuditAction.UPDATE, "Data pengguna ${updated.fullName} diubah", changes.build())
@@ -138,7 +159,7 @@ class UserRepositoryImpl @Inject constructor(
 
     override suspend fun changePassword(id: String, newPassword: String): AppResult<Unit> {
         val isSelf = id == session.currentUser?.id
-        if (!isSelf) session.denyUnless { it.canManageUsers }?.let { return it }
+        if (!isSelf) session.denyUnless(AppModule.USERS, Access.UPDATE)?.let { return it }
         CredentialRules.validatePassword(newPassword)?.let { return AppResult.Failure(it, mapOf(FIELD_PASSWORD to it)) }
         val old = dao.getById(id) ?: return AppResult.Failure("Pengguna tidak ditemukan")
         val hash = withContext(Dispatchers.Default) { hasher.hash(newPassword) }
@@ -160,12 +181,10 @@ class UserRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deleteUser(id: String): AppResult<Unit> {
-        session.denyUnless { it.canManageUsers }?.let { return it }
+        session.denyUnless(AppModule.USERS, Access.DELETE)?.let { return it }
         if (id == session.currentUser?.id) return AppResult.Failure("Anda tidak dapat menghapus akun sendiri")
         val user = dao.getById(id) ?: return AppResult.Failure("Pengguna tidak ditemukan")
-        if (user.role == Role.ADMIN && user.isActive && dao.countActiveByRole(Role.ADMIN) <= 1) {
-            return AppResult.Failure("Harus ada minimal satu Admin GA")
-        }
+        if (!keepsManager(removeId = id)) return AppResult.Failure(MSG_LAST_MANAGER)
         db.withTransaction {
             dao.delete(id)
             audit.log(AuditEntityType.USER, id, AuditAction.DELETE, "Pengguna ${user.fullName} (@${user.username}) dihapus permanen")
@@ -173,7 +192,27 @@ class UserRepositoryImpl @Inject constructor(
         return AppResult.Success(Unit)
     }
 
+    /** Simpan null bila centang sama dengan templat peran (label tetap nama peran); selain itu bentuk tersimpan. */
+    private fun storedPermissions(role: Role, permissions: Permissions?): String? {
+        val p = permissions?.normalized() ?: return null
+        return if (p == Permissions.forRole(role).normalized()) null else p.encode()
+    }
+
+    /**
+     * Setelah perubahan, harus tetap ada minimal satu pengguna aktif dengan akses penuh modul Pengguna
+     * agar tidak ada yang terkunci di luar pengelolaan pengguna.
+     */
+    private suspend fun keepsManager(replace: UserEntity? = null, removeId: String? = null): Boolean =
+        dao.getAll()
+            .filter { it.id != removeId }
+            .map { if (replace != null && it.id == replace.id) replace else it }
+            .map { it.toDomain() }
+            .any { it.isActive && it.permissions.hasFull(AppModule.USERS) }
+
     companion object {
+        const val MSG_LAST_MANAGER =
+            "Harus ada minimal satu pengguna aktif dengan akses penuh modul Pengguna (Lihat, Tambah, Ubah, Hapus)"
+
         // Hash acak tetap (bukan kata sandi siapa pun) untuk menyamakan waktu verifikasi.
         private const val DUMMY_HASH =
             "pbkdf2-sha256$120000\$AAAAAAAAAAAAAAAAAAAAAA==\$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="

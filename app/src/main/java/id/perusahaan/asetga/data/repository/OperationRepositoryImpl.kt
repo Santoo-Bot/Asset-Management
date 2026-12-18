@@ -38,6 +38,8 @@ import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 internal fun MutationRow.toDomain() = AssetMutation(
     id, assetId, mutationDate, fromLocation, toLocation, fromDepartment, toDepartment, fromPic, toPic, reason, approvedBy, createdBy,
@@ -68,7 +70,7 @@ class OperationRepositoryImpl @Inject constructor(
         mutationDao.observeForAsset(assetId).map { list -> list.map { it.toDomain() } }
 
     override suspend fun recordMutation(input: MutationInput): AppResult<Unit> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.MUTATION, Access.CREATE)?.let { return it }
         return db.withTransaction {
             val asset = assetDao.getById(input.assetId) ?: return@withTransaction AppResult.Failure("Aset tidak ditemukan")
             val errors = OperationValidator.validateMutation(input, asset.locationId, asset.userLocationDetail, asset.acquisitionDate, today())
@@ -125,7 +127,7 @@ class OperationRepositoryImpl @Inject constructor(
     override suspend fun getService(id: String): ServiceRecord? = serviceDao.getRow(id)?.toDomain()
 
     override suspend fun saveService(input: ServiceInput): AppResult<Unit> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.SERVICE, if (input.id == null) Access.CREATE else Access.UPDATE)?.let { return it }
         val errors = OperationValidator.validateService(input, today())
         if (errors.isNotEmpty()) return AppResult.Failure("Periksa kembali isian", errors)
         val asset = assetDao.getById(input.assetId) ?: return AppResult.Failure("Aset tidak ditemukan")

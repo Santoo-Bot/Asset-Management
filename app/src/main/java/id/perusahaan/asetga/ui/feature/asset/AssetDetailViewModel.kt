@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
 import javax.inject.Inject
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 sealed interface DetailEvent {
     data class Message(val text: String) : DetailEvent
@@ -52,8 +54,8 @@ class AssetDetailViewModel @Inject constructor(
     private val labelSelection: LabelSelection,
 ) : ViewModel() {
     val assetId: String = savedStateHandle.toRoute<AssetDetailRoute>().id
-    val canEdit: Boolean = session.currentUser?.role?.canEditData == true
-    val canDelete: Boolean = session.currentUser?.role?.canManageMaster == true
+    val canEdit: Boolean = session.currentUser?.can(AppModule.ASSET, Access.UPDATE) == true
+    val canDelete: Boolean = session.currentUser?.can(AppModule.ASSET, Access.DELETE) == true
 
     private val _events = Channel<DetailEvent>(Channel.BUFFERED)
     val events: Flow<DetailEvent> = _events.receiveAsFlow()

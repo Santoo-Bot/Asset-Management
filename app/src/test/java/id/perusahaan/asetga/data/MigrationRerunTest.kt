@@ -56,20 +56,22 @@ class MigrationRerunTest {
                 divisionId = "d1", legacyDivisionText = "Keuangan",
             ),
         )
-        val tables = listOf("assets", "divisions", "departments", "asset_mutations", "audit_sessions", "audit_items", "asset_statuses", "insurance_types")
+        val tables = listOf("assets", "divisions", "departments", "asset_mutations", "audit_sessions", "audit_items", "asset_statuses", "insurance_types", "users")
         val before = tables.associateWith(::count)
         val columnsBefore = tables.associateWith(::columns)
 
         listOf(
             Migrations.MIGRATION_1_2, Migrations.MIGRATION_2_3, Migrations.MIGRATION_3_4, Migrations.MIGRATION_4_5,
             Migrations.MIGRATION_5_6, Migrations.MIGRATION_10_11, Migrations.MIGRATION_11_12, Migrations.MIGRATION_12_13,
+            Migrations.MIGRATION_13_14,
         ).forEach { it.migrate(sql) }
         // Dua kali berturut-turut pun tetap aman.
-        listOf(Migrations.MIGRATION_1_2, Migrations.MIGRATION_2_3, Migrations.MIGRATION_10_11).forEach { it.migrate(sql) }
+        listOf(Migrations.MIGRATION_1_2, Migrations.MIGRATION_2_3, Migrations.MIGRATION_10_11, Migrations.MIGRATION_13_14).forEach { it.migrate(sql) }
 
         assertEquals(before, tables.associateWith(::count))
         assertEquals(columnsBefore, tables.associateWith(::columns))
         assertEquals("d1", db.assetDao().getById("a1")!!.divisionId)
         assertTrue("name" in columns("audit_sessions"))
+        assertTrue("permissions" in columns("users"))
     }
 }

@@ -59,6 +59,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.system.exitProcess
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 sealed interface BackupEvent {
     data class Message(val text: String) : BackupEvent
@@ -70,7 +72,8 @@ class BackupViewModel @Inject constructor(
     private val manager: BackupManager,
     session: SessionManager,
 ) : ViewModel() {
-    val canRestore = session.currentUser?.role?.canManageMaster == true
+    val canRestore = session.currentUser?.can(AppModule.BACKUP, Access.UPDATE) == true
+    val canBackup = session.currentUser?.can(AppModule.BACKUP, Access.CREATE) == true
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
     private val _events = Channel<BackupEvent>(Channel.BUFFERED)
@@ -156,8 +159,8 @@ fun BackupScreen(onBack: () -> Unit, vm: BackupViewModel = hiltViewModel(), reau
     Scaffold(topBar = { AppTopBar("Backup & restore", onBack = onBack) }, snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            SectionHeader("Buat backup")
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (vm.canBackup) SectionHeader("Buat backup")
+            if (vm.canBackup) Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "Database dan semua foto dienkripsi (AES-256) dengan passphrase Anda, lalu disimpan ke lokasi pilihan: " +
                         "penyimpanan HP, kartu SD, atau Google Drive (pilih Drive di jendela simpan).",

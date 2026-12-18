@@ -31,6 +31,8 @@ import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 internal fun ItemRow.toDomain() = StockItem(
     id, code, barcode, name, unitId, unitName, storageLocationId, storageLocationName,
@@ -62,7 +64,7 @@ class StockRepositoryImpl @Inject constructor(
     override suspend fun findByCodeOrBarcode(code: String): StockItem? = dao.findByCodeOrBarcode(code.trim())?.toDomain()
 
     override suspend fun saveItem(input: ItemInput): AppResult<String> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.STOCK, if (input.id == null) Access.CREATE else Access.UPDATE)?.let { return it }
         val errors = OperationValidator.validateItem(input).toMutableMap()
         val code = input.code.trim().uppercase()
         val barcode = input.barcode.trimToNull()
@@ -117,7 +119,7 @@ class StockRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deleteItem(id: String): AppResult<Unit> {
-        session.denyUnless { it.canManageMaster }?.let { return AppResult.Failure("Hanya Admin GA yang dapat menghapus barang") }
+        session.denyUnless(AppModule.STOCK, Access.DELETE, "Anda tidak memiliki akses untuk menghapus barang")?.let { return it }
         val item = dao.getById(id) ?: return AppResult.Failure("Barang tidak ditemukan")
         db.withTransaction {
             val txns = dao.deleteTxnsOfItem(id)
@@ -128,7 +130,7 @@ class StockRepositoryImpl @Inject constructor(
     }
 
     override suspend fun recordTxn(input: StockTxnInput): AppResult<Unit> {
-        session.denyUnless { it.canEditData }?.let { return it }
+        session.denyUnless(AppModule.STOCK, Access.UPDATE)?.let { return it }
         val errors = OperationValidator.validateTxn(input, LocalDate.now(clock))
         if (errors.isNotEmpty()) return AppResult.Failure("Periksa kembali isian", errors)
         val qty = StockCalc.round2(Fmt.parseDecimal(input.qty)!!)

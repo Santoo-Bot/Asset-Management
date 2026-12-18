@@ -52,6 +52,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 data class StockImportState(
     val busy: Boolean = false,
@@ -65,7 +67,7 @@ class StockImportViewModel @Inject constructor(
     private val service: StockImportService,
     session: SessionManager,
 ) : ViewModel() {
-    val canImport = session.currentUser?.role?.canEditData == true
+    val canImport = session.currentUser?.can(AppModule.STOCK, Access.CREATE) == true
 
     private val _state = MutableStateFlow(StockImportState())
     val state: StateFlow<StockImportState> = _state.asStateFlow()

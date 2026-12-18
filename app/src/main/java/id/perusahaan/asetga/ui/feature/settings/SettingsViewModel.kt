@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -50,7 +52,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setDefaultResidual(text: String) = viewModelScope.launch {
-        if (session.currentUser?.role?.canManageMaster != true) return@launch
+        if (session.currentUser?.can(AppModule.MASTER, Access.UPDATE) != true) return@launch
         val value = Fmt.parseDecimal(text)
         if (value == null) {
             _messages.send("Isi angka, mis. 0 atau 10")
@@ -69,7 +71,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setCompanyName(name: String) = viewModelScope.launch {
-        if (session.currentUser?.role?.canManageMaster != true) return@launch
+        if (session.currentUser?.can(AppModule.MASTER, Access.UPDATE) != true) return@launch
         settingsRepo.setCompanyName(name)
         _messages.send("Nama perusahaan disimpan")
     }

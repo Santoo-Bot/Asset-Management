@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 data class MasterRow(
     val id: String,
@@ -87,7 +89,12 @@ class MasterListViewModel @Inject constructor(
 ) : ViewModel() {
 
     val type: MasterType = MasterType.valueOf(savedStateHandle.toRoute<MasterListRoute>().type)
-    val canEdit: Boolean = session.currentUser?.role?.canManageMaster == true
+    val canCreate: Boolean = session.currentUser?.can(AppModule.MASTER, Access.CREATE) == true
+    val canUpdate: Boolean = session.currentUser?.can(AppModule.MASTER, Access.UPDATE) == true
+    val canDelete: Boolean = session.currentUser?.can(AppModule.MASTER, Access.DELETE) == true
+
+    /** Baris bisa dibuka (untuk diubah dan/atau dihapus). */
+    val canEdit: Boolean = canUpdate || canDelete
 
     private val query = MutableStateFlow("")
     /** Data nonaktif (sisa versi lama) selalu ditampilkan agar bisa diaktifkan kembali atau dihapus. */
@@ -114,7 +121,7 @@ class MasterListViewModel @Inject constructor(
 
     fun setQuery(q: String) { query.value = q }
 
-    fun openNew() { if (canEdit) _editor.value = MasterEditorState(MasterForm()) }
+    fun openNew() { if (canCreate) _editor.value = MasterEditorState(MasterForm()) }
     fun openEdit(row: MasterRow) { if (canEdit) _editor.value = MasterEditorState(row.form) }
     fun closeEditor() { _editor.value = null }
     fun updateForm(transform: (MasterForm) -> MasterForm) = _editor.update { it?.copy(form = transform(it.form), message = null) }

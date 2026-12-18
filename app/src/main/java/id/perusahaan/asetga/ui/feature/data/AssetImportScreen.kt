@@ -59,6 +59,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 const val XLSX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -74,7 +76,7 @@ class AssetImportViewModel @Inject constructor(
     private val service: ExportImportService,
     session: SessionManager,
 ) : ViewModel() {
-    val canImport = session.currentUser?.role?.canEditData == true
+    val canImport = (session.currentUser?.can(AppModule.ASSET, Access.CREATE) == true) || (session.currentUser?.can(AppModule.ASSET, Access.UPDATE) == true)
 
     private val _state = MutableStateFlow(AssetImportState())
     val state: StateFlow<AssetImportState> = _state.asStateFlow()

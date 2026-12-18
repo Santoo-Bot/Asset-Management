@@ -22,6 +22,8 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 /**
  * Backup = ZIP berisi database + folder foto, lalu dienkripsi (BackupCrypto) dan ditulis ke lokasi
@@ -39,7 +41,7 @@ class BackupManager @Inject constructor(
 
     suspend fun backup(target: Uri, passphrase: String): AppResult<Long> = withContext(Dispatchers.IO) {
         // File backup memuat seluruh database, termasuk hash kata sandi/PIN semua pengguna.
-        if (session.currentUser?.role?.canManageMaster != true) return@withContext AppResult.Failure("Hanya Admin GA yang dapat membuat backup")
+        if (session.currentUser?.can(AppModule.BACKUP, Access.CREATE) != true) return@withContext AppResult.Failure("Anda tidak memiliki akses untuk membuat backup")
         if (passphrase.length < BackupCrypto.MIN_PASSPHRASE) return@withContext AppResult.Failure("Passphrase minimal ${BackupCrypto.MIN_PASSPHRASE} karakter")
         // Catat dulu agar log backup ikut tersimpan di dalam file backup.
         audit.log(AuditEntityType.SYSTEM, "backup", AuditAction.UPDATE, "Backup data dibuat")
@@ -78,7 +80,7 @@ class BackupManager @Inject constructor(
      * data lama baru diganti bila backup valid. Setelah sukses aplikasi harus dimulai ulang.
      */
     suspend fun restore(source: Uri, passphrase: String): AppResult<Unit> = withContext(Dispatchers.IO) {
-        if (session.currentUser?.role?.canManageMaster != true) return@withContext AppResult.Failure("Hanya Admin GA yang dapat me-restore data")
+        if (session.currentUser?.can(AppModule.BACKUP, Access.UPDATE) != true) return@withContext AppResult.Failure("Anda tidak memiliki akses untuk me-restore data")
         val work = File(context.cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
         try {
             val zipFile = File(work, "backup.zip")

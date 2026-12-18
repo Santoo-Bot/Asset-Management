@@ -50,6 +50,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 enum class ExportKind(val label: String, val fileStem: String) {
     ASSETS("Register aset", "aset"),
@@ -320,7 +322,7 @@ class ExportImportService @Inject constructor(
 
     /** Simpan baris yang valid; baris yang gagal saat disimpan ikut dilaporkan. */
     suspend fun commit(preview: ImportPreview, onProgress: (Int, Int) -> Unit = { _, _ -> }): AppResult<ImportResult> {
-        if (session.currentUser?.role?.canEditData != true) return AppResult.Failure("Anda tidak memiliki akses untuk import")
+        if ((session.currentUser?.can(AppModule.ASSET, Access.CREATE) != true) && (session.currentUser?.can(AppModule.ASSET, Access.UPDATE) != true)) return AppResult.Failure("Anda tidak memiliki akses untuk import")
         val valid = preview.toSave
         val failed = mutableListOf<ImportRow>()
         var created = 0

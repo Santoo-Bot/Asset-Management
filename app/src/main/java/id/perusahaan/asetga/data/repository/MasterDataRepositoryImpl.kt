@@ -49,6 +49,8 @@ import java.time.Clock
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 private val ASSET_TYPES = setOf(MasterType.CATEGORY, MasterType.LOCATION, MasterType.DIVISION, MasterType.DEPARTMENT, MasterType.VENDOR)
 
@@ -94,7 +96,7 @@ class MasterDataRepositoryImpl @Inject constructor(
         insurerDao.observeAll(includeInactive).map { l -> l.map { Insurer(it.id, it.name, it.phone, it.email, it.address, it.isActive) } }
 
     override suspend fun saveInsuranceType(type: InsuranceType): AppResult<InsuranceType> {
-        session.denyUnless { it.canManageMaster }?.let { return it }
+        session.denyUnless(AppModule.MASTER, if (type.id.isEmpty()) Access.CREATE else Access.UPDATE)?.let { return it }
         val name = type.name.trim()
         nameErrors(name, insuranceTypeDao.countByName(name, type.id), "tipe asuransi")?.let { return it }
         val now = clock.millis()
@@ -115,7 +117,7 @@ class MasterDataRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveInsurer(insurer: Insurer): AppResult<Insurer> {
-        session.denyUnless { it.canManageMaster }?.let { return it }
+        session.denyUnless(AppModule.MASTER, if (insurer.id.isEmpty()) Access.CREATE else Access.UPDATE)?.let { return it }
         val v = insurer.copy(name = insurer.name.trim(), phone = insurer.phone.trimToNull(), email = insurer.email.trimToNull(), address = insurer.address.trimToNull())
         // Validasi kontak sama dengan vendor.
         val errors = MasterValidator.validateVendor(Vendor("", v.name, v.phone, v.email, v.address)).toMutableMap()
@@ -144,7 +146,7 @@ class MasterDataRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveDivision(division: Division): AppResult<Division> {
-        session.denyUnless { it.canManageMaster }?.let { return it }
+        session.denyUnless(AppModule.MASTER, if (division.id.isEmpty()) Access.CREATE else Access.UPDATE)?.let { return it }
         val name = division.name.trim()
         nameErrors(name, divisionDao.countByName(name, division.id), "divisi")?.let { return it }
         val now = clock.millis()
@@ -174,7 +176,7 @@ class MasterDataRepositoryImpl @Inject constructor(
         statusDao.observeAll().map { l -> l.map { AssetStatusOption(it.id, it.name, isSystem = it.id == AssetStatus.WRITE_OFF_ID) } }
 
     override suspend fun saveStatus(status: AssetStatusOption): AppResult<AssetStatusOption> {
-        session.denyUnless { it.canManageMaster }?.let { return it }
+        session.denyUnless(AppModule.MASTER, if (status.id.isEmpty()) Access.CREATE else Access.UPDATE)?.let { return it }
         val name = status.name.trim()
         nameErrors(name, statusDao.countByName(name, status.id), "status")?.let { return it }
         val now = clock.millis()
@@ -195,7 +197,7 @@ class MasterDataRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveCategory(category: Category): AppResult<Category> {
-        session.denyUnless { it.canManageMaster }?.let { return it }
+        session.denyUnless(AppModule.MASTER, if (category.id.isEmpty()) Access.CREATE else Access.UPDATE)?.let { return it }
         val c = category.copy(name = category.name.trim())
         val errors = MasterValidator.validateCategory(c).toMutableMap()
         if (FIELD_NAME !in errors && categoryDao.countByName(c.name, c.id) > 0) errors[FIELD_NAME] = "Nama kategori sudah ada"
@@ -228,7 +230,7 @@ class MasterDataRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveLocation(location: Location): AppResult<Location> {
-        session.denyUnless { it.canManageMaster }?.let { return it }
+        session.denyUnless(AppModule.MASTER, if (location.id.isEmpty()) Access.CREATE else Access.UPDATE)?.let { return it }
         val name = location.name.trim()
         nameErrors(name, locationDao.countByName(name, location.id), "lokasi")?.let { return it }
         val now = clock.millis()
@@ -252,7 +254,7 @@ class MasterDataRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveDepartment(department: Department): AppResult<Department> {
-        session.denyUnless { it.canManageMaster }?.let { return it }
+        session.denyUnless(AppModule.MASTER, if (department.id.isEmpty()) Access.CREATE else Access.UPDATE)?.let { return it }
         val name = department.name.trim()
         val errors = mutableMapOf<String, String>()
         (MasterValidator.validateName(name) ?: if (departmentDao.countByName(name, department.id) > 0) "Nama departemen sudah ada" else null)
@@ -287,7 +289,7 @@ class MasterDataRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveVendor(vendor: Vendor): AppResult<Vendor> {
-        session.denyUnless { it.canManageMaster }?.let { return it }
+        session.denyUnless(AppModule.MASTER, if (vendor.id.isEmpty()) Access.CREATE else Access.UPDATE)?.let { return it }
         val v = vendor.copy(name = vendor.name.trim(), phone = vendor.phone.trimToNull(), email = vendor.email.trimToNull(), address = vendor.address.trimToNull())
         val errors = MasterValidator.validateVendor(v).toMutableMap()
         if (FIELD_NAME !in errors && vendorDao.countByName(v.name, v.id) > 0) errors[FIELD_NAME] = "Nama vendor sudah ada"
@@ -315,7 +317,7 @@ class MasterDataRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveUnit(unit: MeasureUnit): AppResult<MeasureUnit> {
-        session.denyUnless { it.canManageMaster }?.let { return it }
+        session.denyUnless(AppModule.MASTER, if (unit.id.isEmpty()) Access.CREATE else Access.UPDATE)?.let { return it }
         val name = unit.name.trim()
         nameErrors(name, unitDao.countByName(name, unit.id), "satuan")?.let { return it }
         val now = clock.millis()
@@ -336,7 +338,7 @@ class MasterDataRepositoryImpl @Inject constructor(
     }
 
     override suspend fun delete(type: MasterType, id: String): AppResult<Unit> {
-        session.denyUnless { it.canManageMaster }?.let { return it }
+        session.denyUnless(AppModule.MASTER, Access.DELETE)?.let { return it }
         val name: String = when (type) {
             MasterType.CATEGORY -> categoryDao.getById(id)?.name
             MasterType.LOCATION -> locationDao.getById(id)?.name

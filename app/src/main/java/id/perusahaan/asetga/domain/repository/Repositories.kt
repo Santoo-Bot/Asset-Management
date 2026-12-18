@@ -38,6 +38,7 @@ import id.perusahaan.asetga.domain.model.Division
 import id.perusahaan.asetga.domain.model.Location
 import id.perusahaan.asetga.domain.model.MasterType
 import id.perusahaan.asetga.domain.model.MeasureUnit
+import id.perusahaan.asetga.domain.model.Permissions
 import id.perusahaan.asetga.domain.model.Role
 import id.perusahaan.asetga.domain.model.ThemeMode
 import id.perusahaan.asetga.domain.model.User
@@ -88,8 +89,11 @@ interface UserRepository {
     suspend fun verifyPin(userId: String, pin: String): Boolean
     /** Sisa detik penguncian karena terlalu banyak percobaan salah; 0 bila boleh mencoba. */
     suspend fun lockedSeconds(userId: String): Long
-    suspend fun createUser(username: String, fullName: String, role: Role, password: String): AppResult<User>
-    suspend fun updateUser(id: String, fullName: String, role: Role, isActive: Boolean): AppResult<User>
+    /** [permissions] null = templat peran. */
+    suspend fun createUser(username: String, fullName: String, role: Role, password: String, permissions: Permissions? = null): AppResult<User>
+
+    /** [permissions] null = templat peran. */
+    suspend fun updateUser(id: String, fullName: String, role: Role, isActive: Boolean, permissions: Permissions? = null): AppResult<User>
     suspend fun changePassword(id: String, newPassword: String): AppResult<Unit>
     suspend fun setPin(id: String, pin: String?): AppResult<Unit>
     /** Hapus akun secara permanen. Tidak bisa menghapus diri sendiri atau Admin aktif terakhir. */

@@ -3,7 +3,11 @@ package id.perusahaan.asetga.ui.feature.users
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import id.perusahaan.asetga.domain.model.Access
+import id.perusahaan.asetga.domain.model.AppModule
 import id.perusahaan.asetga.domain.model.AppResult
+import id.perusahaan.asetga.domain.model.PermissionEdits
+import id.perusahaan.asetga.domain.model.Permissions
 import id.perusahaan.asetga.domain.model.Role
 import id.perusahaan.asetga.domain.model.User
 import id.perusahaan.asetga.domain.repository.UserRepository
@@ -25,12 +29,17 @@ data class UserEditorState(
     val username: String = "",
     val fullName: String = "",
     val role: Role = Role.STAFF,
+    /** Centang hak akses per modul; diisi templat peran saat peran dipilih, lalu bisa diubah. */
+    val permissions: Permissions = Permissions.forRole(Role.STAFF),
     val isActive: Boolean = true,
     val password: String = "",
     val errors: Map<String, String> = emptyMap(),
     val saving: Boolean = false,
     val message: String? = null,
-)
+) {
+    /** Centang berbeda dari templat peran → ditampilkan "Kustom". */
+    val isCustom: Boolean get() = permissions.normalized() != Permissions.forRole(role).normalized()
+}
 
 @HiltViewModel
 class UsersViewModel @Inject constructor(
@@ -39,6 +48,9 @@ class UsersViewModel @Inject constructor(
 ) : ViewModel() {
 
     val currentUserId: String? = session.currentUser?.id
+    val canCreate: Boolean = session.currentUser?.can(AppModule.USERS, Access.CREATE) == true
+    val canUpdate: Boolean = session.currentUser?.can(AppModule.USERS, Access.UPDATE) == true
+    val canDelete: Boolean = session.currentUser?.can(AppModule.USERS, Access.DELETE) == true
 
     val users: StateFlow<List<User>> = repo.observeUsers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -49,11 +61,23 @@ class UsersViewModel @Inject constructor(
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages: Flow<String> = _messages.receiveAsFlow()
 
-    fun openNew() { _editor.value = UserEditorState() }
+    fun openNew() { if (canCreate) _editor.value = UserEditorState() }
 
     fun openEdit(user: User) {
-        _editor.value = UserEditorState(existing = user, username = user.username, fullName = user.fullName, role = user.role, isActive = user.isActive)
+        _editor.value = UserEditorState(
+            existing = user, username = user.username, fullName = user.fullName, role = user.role,
+            permissions = user.permissions, isActive = user.isActive,
+        )
     }
+
+    /** Pilih peran = isi centang dengan templat peran itu. */
+    fun selectRole(role: Role) = update { it.copy(role = role, permissions = Permissions.forRole(role)) }
+
+    fun togglePermission(module: AppModule, access: Access) = update { it.copy(permissions = PermissionEdits.toggle(it.permissions, module, access)) }
+
+    fun toggleModule(module: AppModule) = update { it.copy(permissions = PermissionEdits.toggleModule(it.permissions, module)) }
+
+    fun toggleAccess(access: Access) = update { it.copy(permissions = PermissionEdits.toggleAccess(it.permissions, access)) }
 
     fun close() { _editor.value = null }
 
@@ -78,9 +102,9 @@ class UsersViewModel @Inject constructor(
         _editor.value = s.copy(saving = true, errors = emptyMap(), message = null)
         viewModelScope.launch {
             val result = if (s.existing == null) {
-                repo.createUser(s.username, s.fullName, s.role, s.password)
+                repo.createUser(s.username, s.fullName, s.role, s.password, s.permissions)
             } else {
-                val r = repo.updateUser(s.existing.id, s.fullName, s.role, s.isActive)
+                val r = repo.updateUser(s.existing.id, s.fullName, s.role, s.isActive, s.permissions)
                 if (r is AppResult.Success && s.password.isNotEmpty()) {
                     when (val pr = repo.changePassword(s.existing.id, s.password)) {
                         is AppResult.Failure -> pr

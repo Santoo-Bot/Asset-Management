@@ -23,6 +23,9 @@ interface UserDao {
     @Query("SELECT COUNT(*) FROM users WHERE role = :role AND isActive = 1 AND deletedAt IS NULL")
     suspend fun countActiveByRole(role: Role): Int
 
+    @Query("SELECT * FROM users WHERE deletedAt IS NULL")
+    suspend fun getAll(): List<UserEntity>
+
     @Query("SELECT * FROM users WHERE id = :id")
     suspend fun getById(id: String): UserEntity?
 

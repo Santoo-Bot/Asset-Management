@@ -57,6 +57,8 @@ import id.perusahaan.asetga.ui.components.ReauthViewModel
 import id.perusahaan.asetga.ui.components.SectionHeader
 import id.perusahaan.asetga.util.Fmt
 import kotlinx.coroutines.launch
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 private enum class SettingsDialog { PIN, PASSWORD, RESIDUAL, COMPANY, HOUR, RESET, LOGOUT, LOCK_OFF }
 
@@ -120,7 +122,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                 headlineContent = { Text("Ubah kata sandi") },
             )
 
-            if (user?.role?.canManageMaster == true) {
+            if (user?.can(AppModule.MASTER, Access.UPDATE) == true) {
                 SectionHeader("Penyusutan")
                 ListItem(
                     modifier = Modifier.clickable { dialog = SettingsDialog.RESIDUAL },
@@ -130,7 +132,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                 )
             }
 
-            if (user?.role?.canManageMaster == true) {
+            if (user?.can(AppModule.BACKUP, Access.DELETE) == true) {
                 SectionHeader("Data")
                 ListItem(
                     modifier = Modifier.clickable { dialog = SettingsDialog.RESET },

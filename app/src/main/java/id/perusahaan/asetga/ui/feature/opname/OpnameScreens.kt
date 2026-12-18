@@ -122,6 +122,8 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 import javax.inject.Inject
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 private const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -132,7 +134,7 @@ class OpnameListViewModel @Inject constructor(
     private val repo: OpnameRepository,
     session: SessionManager,
 ) : ViewModel() {
-    val canEdit = session.currentUser?.role?.canEditData == true
+    val canEdit = session.currentUser?.can(AppModule.OPNAME, Access.CREATE) == true
     val sessions: StateFlow<List<OpnameSession>?> = repo.observeSessions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -230,8 +232,8 @@ class OpnameSessionViewModel @Inject constructor(
     session: SessionManager,
 ) : ViewModel() {
     val sessionId = savedStateHandle.toRoute<OpnameSessionRoute>().id
-    val canEdit = session.currentUser?.role?.canEditData == true
-    val canDelete = session.currentUser?.role?.canManageMaster == true
+    val canEdit = session.currentUser?.can(AppModule.OPNAME, Access.UPDATE) == true
+    val canDelete = session.currentUser?.can(AppModule.OPNAME, Access.DELETE) == true
 
     val session: StateFlow<OpnameSession?> = repo.observeSession(sessionId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

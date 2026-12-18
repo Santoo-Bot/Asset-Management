@@ -3,15 +3,8 @@ package id.perusahaan.asetga.domain.model
 enum class Role(val label: String) {
     ADMIN("Admin GA"),
     STAFF("Staf GA"),
-    VIEWER("Viewer");
-
-    /** Tambah/ubah aset, mutasi, servis, stok. */
-    val canEditData: Boolean get() = this == ADMIN || this == STAFF
-
-    /** Kelola master data dan pengaturan sistem. */
-    val canManageMaster: Boolean get() = this == ADMIN
-
-    val canManageUsers: Boolean get() = this == ADMIN
+    VIEWER("Viewer"),
+    // Hak akses per modul ada di Permissions (peran = templat centang).
 }
 
 /** Disederhanakan di skema v4 (Cukup → Baik; Rusak Ringan/Berat → Rusak). */

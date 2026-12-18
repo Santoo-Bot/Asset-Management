@@ -15,6 +15,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import id.perusahaan.asetga.domain.model.AppModule
+import id.perusahaan.asetga.domain.model.Access
 
 enum class ResetScope(val label: String, val description: String) {
     OPERATIONAL(
@@ -36,7 +38,7 @@ class DataResetManager @Inject constructor(
     private val session: SessionManager,
 ) {
     suspend fun reset(scope: ResetScope): AppResult<Unit> = withContext(Dispatchers.IO) {
-        if (session.currentUser?.role?.canManageMaster != true) return@withContext AppResult.Failure("Hanya Admin GA yang dapat menghapus seluruh data")
+        if (session.currentUser?.can(AppModule.BACKUP, Access.DELETE) != true) return@withContext AppResult.Failure("Anda tidak memiliki akses untuk menghapus seluruh data")
         val sql = db.openHelper.writableDatabase
         db.withTransaction {
             // Urutan anak → induk agar foreign key tidak dilanggar.

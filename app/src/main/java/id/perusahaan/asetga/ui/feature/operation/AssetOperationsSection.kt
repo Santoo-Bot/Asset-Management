@@ -56,14 +56,18 @@ class AssetOperationsViewModel @Inject constructor(
 
 /** Tombol Mutasi & Servis di bar bawah detail aset. */
 @Composable
-fun AssetOperationActions(canEdit: Boolean, onMutation: () -> Unit, onService: () -> Unit) {
-    if (!canEdit) return
+fun AssetOperationActions(canMutate: Boolean, canService: Boolean, onMutation: () -> Unit, onService: () -> Unit) {
+    if (!canMutate && !canService) return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = onMutation, modifier = Modifier.weight(1f).height(48.dp)) {
-            Icon(Icons.Outlined.SwapHoriz, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Mutasi")
+        if (canMutate) {
+            FilledTonalButton(onClick = onMutation, modifier = Modifier.weight(1f).height(48.dp)) {
+                Icon(Icons.Outlined.SwapHoriz, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Mutasi")
+            }
         }
-        FilledTonalButton(onClick = onService, modifier = Modifier.weight(1f).height(48.dp)) {
-            Icon(Icons.Outlined.Build, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Catat servis")
+        if (canService) {
+            FilledTonalButton(onClick = onService, modifier = Modifier.weight(1f).height(48.dp)) {
+                Icon(Icons.Outlined.Build, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Catat servis")
+            }
         }
     }
 }
