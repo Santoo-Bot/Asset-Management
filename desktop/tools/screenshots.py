@@ -163,6 +163,18 @@ def main(out: str) -> None:
     win.shell.opname.open_session(win.shell.opname.list.table.row_data(0))
     shot("29-opname-sesi")
     win.shell.opname.show_list()
+    # Form pengguna dengan tabel checkbox hak akses (templat Staf GA + Hapus aset = Kustom).
+    from asetga.core.permissions import Access, Module
+    from asetga.ui.users_page import UserDialog
+
+    ud = UserDialog(win, ctx)
+    ud.username.setText("budi")
+    ud.full_name.setText("Budi Santoso")
+    ud.grid.boxes[(Module.ASSET, Access.DELETE)].click()
+    ud.resize(720, 860)
+    ud.show()
+    shot("30-pengguna-hak-akses", ud)
+    ud.close()
     nav.setCurrentRow(names.index("Aset"))
     t.clearSelection()
     pop = t.edit_columns(win.shell.assets.list.cols_btn)
