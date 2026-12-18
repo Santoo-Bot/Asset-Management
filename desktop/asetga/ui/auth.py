@@ -72,7 +72,13 @@ def _centered(inner: QWidget) -> QWidget:
     logo.hide()
     rv.addWidget(logo, alignment=Qt.AlignmentFlag.AlignHCenter)
     rv.addSpacing(12)
-    rv.addWidget(inner, alignment=Qt.AlignmentFlag.AlignHCenter)
+    # Ditengahkan lewat peregang (bukan alignment) agar tinggi teks yang terlipat dihitung benar
+    # dan petunjuk di bawah isian tidak menimpa isian.
+    row = QHBoxLayout()
+    row.addStretch(1)
+    row.addWidget(inner)
+    row.addStretch(1)
+    rv.addLayout(row)
     rv.addStretch(1)
     foot = label(copyright_text(), "small", wrap=False)
     foot.setObjectName("copyright")

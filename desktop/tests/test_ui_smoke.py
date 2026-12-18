@@ -592,6 +592,13 @@ def test_layar_masuk_ringkas_dengan_hak_cipta(win, app):
     from asetga.ui.auth import _Split
 
     teks = f"© {dt.date.today().year} Susanto"
+    # Layar buat Admin pertama: petunjuk kata sandi tidak boleh menimpa isian kata sandi.
+    win.resize(1100, 760)
+    win.show()
+    app.processEvents()
+    hint = next(lb for lb in win.setup.findChildren(QLabel) if lb.text().startswith("Minimal 8 karakter"))
+    pw_bottom = win.setup.pw.mapTo(win.setup, win.setup.pw.rect().bottomLeft()).y()
+    assert hint.mapTo(win.setup, hint.rect().topLeft()).y() >= pw_bottom, "Petunjuk menimpa isian kata sandi"
     for page in (win.setup, win.login, win.lock):
         foot = page.findChild(QLabel, "copyright")
         assert foot is not None and foot.text() == teks
