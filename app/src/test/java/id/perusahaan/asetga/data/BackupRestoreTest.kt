@@ -95,10 +95,11 @@ class BackupRestoreTest {
         assertTrue(File(photoDir, "lama.jpg").exists())
     }
 
-    @Test fun `hanya admin yang boleh backup dan restore`() = runTest {
+    @Test fun `hanya pengguna dengan hak akses backup yang boleh backup dan restore`() = runTest {
+        // Templat Staf GA tidak punya hak akses modul Backup & restore.
         session.login(User("st", "staf", "Staf", Role.STAFF, hasPin = false, isActive = true))
         val back = manager.backup(Uri.fromFile(File(ctx.cacheDir, "keluar.gabak")), pass)
-        assertTrue(back is AppResult.Failure && back.message.contains("Admin GA"))
+        assertTrue(back is AppResult.Failure && back.message.contains("tidak memiliki akses"))
         assertTrue(manager.restore(makeBackup(db.openHelper.readableDatabase.version), pass) is AppResult.Failure)
         assertEquals("DATA-LAMA", dbFile.readText())
     }
