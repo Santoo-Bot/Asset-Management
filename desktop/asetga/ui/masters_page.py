@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QDialog, QDoubleSpinBox, QFrame, QHBoxLayout, QLineEdit, QListWidget, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from ..core.permissions import Access, Module
 from ..core import fmt
 from ..core import masters as M
 from ..core.models import WRITE_OFF_ID, MasterType
@@ -142,9 +143,11 @@ class MasterTab(QFrame):
         v.addWidget(self.panel, 1)
 
     def refresh(self) -> None:
-        admin = bool(self.ctx.session.role and self.ctx.session.role.can_manage_master)
-        for b in (self.add_btn, self.edit_btn, self.del_btn):
-            b.setVisible(admin)
+        ses = self.ctx.session
+        self.add_btn.setVisible(ses.can(Module.MASTER, Access.CREATE))
+        self.edit_btn.setVisible(ses.can(Module.MASTER, Access.UPDATE))
+        self.del_btn.setVisible(ses.can(Module.MASTER, Access.DELETE))
+        admin = ses.can(Module.MASTER, Access.UPDATE) or ses.can(Module.MASTER, Access.DELETE)
         rows = self.ctx.masters.list(self.t)
         self.table.set_rows([(r, _cells(self.t, r)) for r in rows])
         self.panel.use_selbar = admin
@@ -157,7 +160,7 @@ class MasterTab(QFrame):
             notify(self, f"{self.t.label} ditambahkan")
 
     def _edit(self) -> None:
-        if not (self.ctx.session.role and self.ctx.session.role.can_manage_master):
+        if not self.ctx.session.can(Module.MASTER, Access.UPDATE):
             return
         row = self.table.current_data()
         if row is None:

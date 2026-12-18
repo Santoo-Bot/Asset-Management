@@ -117,7 +117,7 @@ def test_stok_hanya_admin_yang_hapus(env, stock):
     iid = stock.save_item(ItemInput(code="ATK-002", name="Pulpen", unit_id=_unit(env, "Pcs")))
     env.users.create("staf", "Staf", Role.STAFF, "Rahasia123")
     env.session.login(env.users.authenticate("staf", "Rahasia123"))
-    with pytest.raises(AppError, match="Hanya Admin"):
+    with pytest.raises(AppError, match="tidak memiliki akses"):
         stock.delete_item(iid)
     stock.record_txn(iid, StockTxnType.IN, fmt.today(), "3")
 

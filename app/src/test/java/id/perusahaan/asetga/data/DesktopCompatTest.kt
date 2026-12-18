@@ -7,6 +7,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import id.perusahaan.asetga.data.file.BackupManager
 import id.perusahaan.asetga.data.local.AppDatabase
 import id.perusahaan.asetga.data.local.Migrations
+import id.perusahaan.asetga.data.repository.toDomain
+import id.perusahaan.asetga.domain.model.Access
+import id.perusahaan.asetga.domain.model.AppModule
 import id.perusahaan.asetga.domain.model.AssetStatus
 import id.perusahaan.asetga.domain.security.BackupCrypto
 import id.perusahaan.asetga.domain.security.PasswordHasher
@@ -78,5 +81,12 @@ class DesktopCompatTest {
 
         assertEquals(2, room.assetDao().exportRows().size)
         assertEquals(5, room.assetStatusDao().all().size)
+
+        // Hak akses kustom yang dibuat di desktop terbaca sama di HP.
+        val gudang = room.userDao().getByUsername("gudang")!!.toDomain()
+        assertTrue(gudang.customPermissions)
+        assertTrue(gudang.can(AppModule.ASSET, Access.DELETE))
+        assertTrue(!gudang.can(AppModule.MASTER, Access.CREATE))
+        assertEquals(null, room.userDao().getByUsername("admin")!!.permissions)
     }
 }

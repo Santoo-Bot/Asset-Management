@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from ..core.permissions import Access, Module
 from ..core.models import AppError
 from . import backup_flow, icons, theme
 from .widgets import button, card, confirm_password, error, label, page_header, page_layout, primary
@@ -90,6 +91,9 @@ class BackupPage(QWidget):
 
     def on_show(self) -> None:
         self.location.setText(f"Folder data di laptop ini: {self.ctx.data_dir}")
+        # Tambah = buat backup, Ubah = restore (hak akses modul Backup & restore).
+        self.backup_btn.setVisible(self.ctx.session.can(Module.BACKUP, Access.CREATE))
+        self.restore_btn.setVisible(self.ctx.session.can(Module.BACKUP, Access.UPDATE))
 
     def _backup(self) -> None:
         try:
@@ -98,8 +102,8 @@ class BackupPage(QWidget):
             error(self, e.message)
 
     def _restore(self) -> None:
-        if not (self.ctx.session.role and self.ctx.session.role.can_manage_master):
-            error(self, "Hanya Admin GA yang dapat me-restore data")
+        if not self.ctx.session.can(Module.BACKUP, Access.UPDATE):
+            error(self, "Anda tidak memiliki akses untuk me-restore data")
             return
         if not confirm_password(self, self.ctx, "Restore akan mengganti seluruh data di laptop ini. Masukkan kata sandi Anda untuk melanjutkan."):
             return

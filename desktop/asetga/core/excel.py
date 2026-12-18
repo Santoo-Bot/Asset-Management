@@ -13,6 +13,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 
+from .permissions import Access, Module
 from . import calc, fmt
 from .assets import AssetInput, AssetService, normalize_code, validate, FIELD_CATEGORY, FIELD_LOCATION, \
     FIELD_ACQ_DATE, FIELD_COST, FIELD_WARRANTY, DETAIL_SELECT
@@ -701,7 +702,8 @@ class ExcelService:
         return parse_auto(sheet, self.lookups(), existing, fmt.today())
 
     def commit(self, preview: ImportPreview, audit, progress=None) -> dict:
-        self.assets.session.require(lambda r: r.can_edit_data, "Anda tidak memiliki akses untuk import")
+        if not (self.assets.session.can(Module.ASSET, Access.CREATE) or self.assets.session.can(Module.ASSET, Access.UPDATE)):
+            raise AppError("Anda tidak memiliki akses untuk import")
         rows = preview.to_save
         failed: list[ImportRow] = []
         created = updated = 0
@@ -921,7 +923,7 @@ def preview_stock(stock, masters, path) -> StockPreview:
 
 
 def commit_stock(stock, preview: StockPreview, audit, progress=None) -> dict:
-    stock.session.require(lambda r: r.can_edit_data, "Anda tidak memiliki akses untuk import")
+    stock.session.require(Module.STOCK, Access.CREATE, "Anda tidak memiliki akses untuk import")
     ok = 0
     failed: list[StockRow] = []
     valid = preview.valid

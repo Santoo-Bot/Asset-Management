@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as _dt
 from dataclasses import dataclass, field
 
+from .permissions import Access, Module
 from . import fmt
 from .audit import AuditLog, ChangeSet
 from .db import Database, new_id
@@ -230,7 +231,7 @@ class InsuranceService:
 
     # ------------------------------------------------------------ polis
     def save_policy(self, inp: PolicyInput) -> str:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.INSURANCE, Access.UPDATE if inp.id else Access.CREATE)
         errors = validate_policy(inp)
         number = inp.policy_number.strip()
         if FIELD_NUMBER not in errors and self.db.scalar(
@@ -281,7 +282,7 @@ class InsuranceService:
         return pid
 
     def delete_policy(self, policy_id: str) -> None:
-        self.session.require(lambda r: r.can_manage_master, "Hanya Admin GA yang dapat menghapus polis")
+        self.session.require(Module.INSURANCE, Access.DELETE, "Anda tidak memiliki akses untuk menghapus polis")
         p = self.db.one("SELECT * FROM insurance_policies WHERE id = ?", (policy_id,))
         if p is None:
             raise AppError("Polis tidak ditemukan")
@@ -292,7 +293,7 @@ class InsuranceService:
 
     # ------------------------------------------------------------ aset polis
     def _add(self, policy_id: str, items: dict[str, int | None], source: str) -> tuple[int, int]:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.INSURANCE, Access.UPDATE)
         policy = self.db.one("SELECT * FROM insurance_policies WHERE id = ? AND deletedAt IS NULL", (policy_id,))
         if policy is None:
             raise AppError("Polis tidak ditemukan")
@@ -339,7 +340,7 @@ class InsuranceService:
         return f"{a['code']} {a['name']} ditambahkan" if added else f"{a['code']} sudah ada di polis ini"
 
     def remove_asset(self, policy_id: str, asset_id: str) -> None:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.INSURANCE, Access.UPDATE)
         policy = self.db.one("SELECT * FROM insurance_policies WHERE id = ?", (policy_id,))
         if policy is None:
             raise AppError("Polis tidak ditemukan")
@@ -353,7 +354,7 @@ class InsuranceService:
             raise AppError("Aset tidak ada di polis")
 
     def set_sum_insured(self, policy_id: str, asset_id: str, value: int | None) -> None:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.INSURANCE, Access.UPDATE)
         if value is not None and value < 0:
             raise AppError("Nilai tidak valid")
         old = self.db.one(ITEM_SELECT + " WHERE i.policyId = ? AND i.assetId = ?", (policy_id, asset_id))

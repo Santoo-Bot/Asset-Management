@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 
 from . import security
-from .db import DB_NAME, Database, RoomSchema, file_user_version, is_sqlite, read_identity_hash
+from .db import DB_NAME, Database, RoomSchema, file_user_version, is_sqlite, read_identity_hash, upgrade_schema
 from .models import AppError, AuditAction, AuditEntityType
 from .photos import DIR as PHOTO_DIR
 
@@ -131,11 +131,12 @@ def prepare_restore(source: str | os.PathLike, passphrase: str, schema: RoomSche
         if version > schema.version:
             raise AppError(f"Backup dibuat oleh versi aplikasi yang lebih baru (skema {version}, aplikasi desktop ini {schema.version}). "
                            "Perbarui aplikasi desktop dulu.")
-        if version < schema.version:
-            raise AppError(f"Backup dibuat oleh aplikasi Android versi lama (skema {version}, aplikasi desktop ini {schema.version}). "
-                           "Perbarui aplikasi Android, buka sekali, lalu buat backup baru dari HP.")
-        c = sqlite3.connect(new_db)
+        c = sqlite3.connect(new_db, isolation_level=None)
         try:
+            # Backup dari versi sebelumnya dimutakhirkan dulu (mis. skema 13 → 14), sama seperti di Android.
+            if version < schema.version and not upgrade_schema(c, schema):
+                raise AppError(f"Backup dibuat oleh aplikasi versi lama (skema {version}, aplikasi desktop ini {schema.version}). "
+                               "Perbarui aplikasi Android, buka sekali, lalu buat backup baru dari HP.")
             same = read_identity_hash(c) == schema.identity_hash
         finally:
             c.close()

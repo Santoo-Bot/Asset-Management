@@ -6,6 +6,7 @@ import datetime as _dt
 import re
 from dataclasses import dataclass
 
+from .permissions import Access, Module
 from . import fmt
 from .audit import AuditLog, ChangeSet
 from .db import Database, new_id
@@ -128,7 +129,7 @@ class StockService:
                          min_stock=fmt.qty(row["minStock"]), notes=row["notes"] or "")
 
     def save_item(self, inp: ItemInput) -> str:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.STOCK, Access.UPDATE if inp.id else Access.CREATE)
         errors = validate_item(inp)
         code = inp.code.strip().upper()
         barcode = _trim(inp.barcode)
@@ -177,7 +178,7 @@ class StockService:
         return item_id
 
     def delete_item(self, item_id: str) -> None:
-        self.session.require(lambda r: r.can_manage_master, "Hanya Admin GA yang dapat menghapus barang")
+        self.session.require(Module.STOCK, Access.DELETE, "Anda tidak memiliki akses untuk menghapus barang")
         item = self.db.one("SELECT * FROM items WHERE id = ?", (item_id,))
         if item is None:
             raise AppError("Barang tidak ditemukan")
@@ -188,7 +189,7 @@ class StockService:
                            f"Barang {item['code']} {item['name']} dihapus permanen beserta {n} transaksi")
 
     def record_txn(self, item_id: str, type_: StockTxnType, date: _dt.date | None, qty_text: str, reference: str = "", note: str = "") -> None:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.STOCK, Access.UPDATE)
         errors: dict[str, str] = {}
         qty = fmt.parse_decimal(qty_text)
         if qty is None or qty <= 0:

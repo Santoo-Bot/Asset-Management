@@ -100,6 +100,46 @@ def read_identity_hash(conn: sqlite3.Connection) -> str | None:
         return None
 
 
+def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
+    return any(r[1] == column for r in conn.execute(f"PRAGMA table_info(`{table}`)"))
+
+
+def _migrate_13_14(conn: sqlite3.Connection) -> None:
+    """v14 (sama dengan MIGRATION_13_14 Android): hak akses per modul per pengguna. NULL = templat peran."""
+    if not _has_column(conn, "users", "permissions"):
+        conn.execute("ALTER TABLE `users` ADD COLUMN `permissions` TEXT")
+
+
+# Versi lama → langkah pemutakhiran ke versi berikutnya. Aman dijalankan ulang (hanya menambah kolom bila belum ada).
+MIGRATIONS = {13: _migrate_13_14}
+
+
+def upgrade_schema(conn: sqlite3.Connection, schema: RoomSchema) -> bool:
+    """Mutakhirkan database lama (laptop atau backup HP) ke versi skema aplikasi ini.
+    Mengembalikan False bila versinya terlalu lama untuk dimutakhirkan di desktop."""
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version >= schema.version:
+        return version == schema.version
+    v = version
+    while v < schema.version:
+        if v not in MIGRATIONS:
+            return False
+        v += 1
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        v = version
+        while v < schema.version:
+            MIGRATIONS[v](conn)
+            v += 1
+        conn.execute("UPDATE room_master_table SET identity_hash = ? WHERE id = 42", (schema.identity_hash,))
+        conn.execute(f"PRAGMA user_version = {schema.version}")
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return True
+
+
 class Database:
     """Satu koneksi untuk seluruh aplikasi. Transaksi bersarang digabung ke transaksi terluar."""
 
@@ -150,6 +190,8 @@ class Database:
 
     def _verify(self) -> None:
         version = self.conn.execute("PRAGMA user_version").fetchone()[0]
+        if version < self.schema.version and upgrade_schema(self.conn, self.schema):
+            version = self.schema.version
         if version != self.schema.version:
             raise SchemaMismatchError(
                 f"Versi database ({version}) tidak sama dengan versi aplikasi desktop ({self.schema.version})."

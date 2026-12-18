@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QStackedWidget, QStyledItemDelegate, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from ..core.permissions import Access, Module
 from ..core import fmt
 from ..core.audit import changes_text
 from ..core.models import WRITE_OFF_ID, AssetCondition, AuditAction, ServiceType, parse_accessories
@@ -179,8 +180,11 @@ class AssetDetailPanel(QFrame):
         k = theme.c()
         is_wo = r["status"] == WRITE_OFF_ID
         wo_name = self.ctx.masters.status_names().get(WRITE_OFF_ID)
-        role = self.ctx.session.role
-        can_edit = bool(role and role.can_edit_data)
+        ses = self.ctx.session
+        can_edit = ses.can(Module.ASSET, Access.UPDATE)
+        can_mut = ses.can(Module.MUTATION, Access.CREATE)
+        can_svc = ses.can(Module.SERVICE, Access.CREATE)
+        can_svc_edit = ses.can(Module.SERVICE, Access.UPDATE)
 
         # ---- kepala: foto 1:1, status, nama, aksi
         head = QWidget()
@@ -230,23 +234,27 @@ class AssetDetailPanel(QFrame):
         acts.setSpacing(8)
         b_lbl = button("Label QR", icon_name="qr")
         b_lbl.clicked.connect(self._label)
+        # Tombol tampil sesuai hak akses: Ubah & Write Off = Ubah aset, Mutasi = Tambah mutasi, Catat servis = Tambah servis.
+        buttons = []
         if can_edit:
             b_edit = primary("Ubah", "ubah")
             b_edit.clicked.connect(self._edit)
+            buttons.append(b_edit)
+        if can_mut:
             b_mut = button("Mutasi", icon_name="mutasi")
             b_mut.clicked.connect(self._mutation)
+            buttons.append(b_mut)
+        if can_svc:
             b_svc = button("Catat servis", icon_name="servis")
             b_svc.clicked.connect(lambda: self._service(None))
-            acts.addWidget(b_edit, 0, 0)
-            acts.addWidget(b_mut, 0, 1)
-            acts.addWidget(b_svc, 1, 0)
-            acts.addWidget(b_lbl, 1, 1)
-            if not is_wo:
-                b_wo = button("Write Off…", danger=True)
-                b_wo.clicked.connect(self._write_off)
-                acts.addWidget(b_wo, 2, 0, 1, 2)
-        else:
-            acts.addWidget(b_lbl, 0, 0)
+            buttons.append(b_svc)
+        buttons.append(b_lbl)
+        for i, b in enumerate(buttons):
+            acts.addWidget(b, i // 2, i % 2)
+        if can_edit and not is_wo:
+            b_wo = button("Write Off…", danger=True)
+            b_wo.clicked.connect(self._write_off)
+            acts.addWidget(b_wo, (len(buttons) + 1) // 2, 0, 1, 2)
         body.addLayout(acts)
         if self.wide:
             body.addWidget(self._value_boxes(d))
@@ -274,8 +282,8 @@ class AssetDetailPanel(QFrame):
              fmt.date(fmt.from_epoch_day(x["serviceDate"])) + (f" · {x['vendorName']}" if x["vendorName"] else "") + f"\n{x['description']}"
              + (f"\nBerikutnya: {fmt.date(fmt.from_epoch_day(x['nextServiceDate']))}" if x["nextServiceDate"] else ""))
             for x in svcs
-        ], clickable=can_edit)
-        if can_edit:
+        ], clickable=can_svc_edit)
+        if can_svc_edit:
             svc_list.activated_entry.connect(self._service)
             svc_list.setToolTip("Klik dua kali untuk mengubah catatan servis")
         tabs.addTab(svc_list, f"Servis ({len(svcs)})")

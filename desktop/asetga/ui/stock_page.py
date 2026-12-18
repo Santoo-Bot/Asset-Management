@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..core.permissions import Access, Module
 from ..core import excel, fmt
 from ..core import stock as S
 from ..core.models import AppError, MasterType, StockTxnType
@@ -80,9 +81,9 @@ class ItemDetailDialog(QDialog):
         self.summary = QGroupBox("Stok")
         self.grid = QGridLayout(self.summary)
         v.addWidget(self.summary)
-        role = ctx.session.role
         row = QHBoxLayout()
-        if role and role.can_edit_data:
+        # Transaksi masuk/keluar dan ubah barang = Ubah stok; hapus barang = Hapus stok.
+        if ctx.session.can(Module.STOCK, Access.UPDATE):
             bin_ = primary("Barang masuk", "unduh")
             bin_.clicked.connect(lambda: self._txn(StockTxnType.IN))
             bout = primary("Barang keluar", "unggah")
@@ -92,7 +93,7 @@ class ItemDetailDialog(QDialog):
             for b in (bin_, bout, edit):
                 row.addWidget(b)
         row.addStretch(1)
-        if role and role.can_manage_master:
+        if ctx.session.can(Module.STOCK, Access.DELETE):
             delete = button("Hapus barang", danger=True)
             delete.clicked.connect(self._delete)
             row.addWidget(delete)
@@ -220,9 +221,7 @@ class StockPage(QWidget):
         self.search.textChanged.connect(lambda _: self._t.start())
 
     def on_show(self) -> None:
-        role = self.ctx.session.role
-        can = bool(role and role.can_edit_data)
-        self.add_btn.setVisible(can)
+        self.add_btn.setVisible(self.ctx.session.can(Module.STOCK, Access.CREATE))
         self.refresh()
         self.search.setFocus()
 
@@ -246,8 +245,7 @@ class StockPage(QWidget):
             self.search.clear()
             self._open(it["id"])
             return
-        role = self.ctx.session.role
-        if role and role.can_edit_data and confirm(self, f"Barang dengan kode/barcode \"{code}\" belum ada. Tambah barang baru?",
+        if self.ctx.session.can(Module.STOCK, Access.CREATE) and confirm(self, f"Barang dengan kode/barcode \"{code}\" belum ada. Tambah barang baru?",
                                                    "Barang tidak ditemukan", yes="Tambah barang"):
             self.search.clear()
             self._add(code)

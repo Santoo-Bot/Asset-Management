@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QProgressBar, QRadioButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from ..core.permissions import Access, Module
 from ..core import fmt
 from ..core import opname as O
 from ..core.excel import read_first_sheet
@@ -212,12 +213,11 @@ class SessionPage(QWidget):
         if s is None:
             self.back.emit()
             return
-        role = self.ctx.session.role
-        can = bool(role and role.can_edit_data) and not s.is_finished
+        can = self.ctx.session.can(Module.OPNAME, Access.UPDATE) and not s.is_finished
         for w in (self.scan, self.add_btn, self.finish_btn):
             w.setVisible(can)
         self.panel.use_selbar = can
-        self.del_btn.setVisible(bool(role and role.can_manage_master))
+        self.del_btn.setVisible(self.ctx.session.can(Module.OPNAME, Access.DELETE))
         self.title.setText(s.name)
         st = "Selesai" if s.is_finished else "Berjalan"
         bg, fg = theme.chip_colors(st)
@@ -272,8 +272,7 @@ class SessionPage(QWidget):
 
     def _check(self) -> None:
         s = self.ctx.opname.get(self.session_id)
-        role = self.ctx.session.role
-        if s is None or s.is_finished or not (role and role.can_edit_data):
+        if s is None or s.is_finished or not self.ctx.session.can(Module.OPNAME, Access.UPDATE):
             return
         ids = self.table.selected_data()
         if len(ids) != 1:
@@ -404,10 +403,9 @@ class SessionListView(QWidget):
         v.addWidget(self.panel, 1)
 
     def on_show(self) -> None:
-        role = self.ctx.session.role
-        self.add_btn.setVisible(bool(role and role.can_edit_data))
-        self.del_btn.setVisible(bool(role and role.can_manage_master))
-        self.panel.use_selbar = bool(role and role.can_manage_master)
+        self.add_btn.setVisible(self.ctx.session.can(Module.OPNAME, Access.CREATE))
+        self.del_btn.setVisible(self.ctx.session.can(Module.OPNAME, Access.DELETE))
+        self.panel.use_selbar = self.ctx.session.can(Module.OPNAME, Access.DELETE)
         self.refresh()
 
     def refresh(self) -> None:

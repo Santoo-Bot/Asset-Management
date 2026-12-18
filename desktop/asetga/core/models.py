@@ -26,20 +26,6 @@ class Role(Enum):
     def label(self) -> str:
         return self.value
 
-    @property
-    def can_edit_data(self) -> bool:
-        """Tambah/ubah aset, mutasi, servis, stok, import."""
-        return self in (Role.ADMIN, Role.STAFF)
-
-    @property
-    def can_manage_master(self) -> bool:
-        """Master data, hapus permanen, backup/restore, pengaturan sistem."""
-        return self is Role.ADMIN
-
-    @property
-    def can_manage_users(self) -> bool:
-        return self is Role.ADMIN
-
 
 class AssetCondition(Enum):
     BAIK = "Baik"

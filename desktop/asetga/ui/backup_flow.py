@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QFileDialog, QLineEdit, QVBoxLayout
 
+from ..core.permissions import Access, Module
 from ..core import backup, security
 from ..core.models import AppError, AuditAction, AuditEntityType
 from .widgets import Banner, confirm, error, info, label, primary
@@ -65,7 +66,7 @@ def _busy(fn):
 
 
 def make_backup(parent, ctx) -> None:
-    ctx.session.require(lambda r: r.can_manage_master, "Hanya Admin GA yang dapat membuat backup")
+    ctx.session.require(Module.BACKUP, Access.CREATE, "Anda tidak memiliki akses untuk membuat backup")
     path, _ = QFileDialog.getSaveFileName(parent, "Simpan backup", str(Path(ctx.last_dir()) / backup.suggested_file_name()), FILTER)
     if not path:
         return

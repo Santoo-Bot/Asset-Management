@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from ..core.permissions import Access, Module
 from ..core import fmt
 from ..core import insurance as I
 from ..core.excel import read_first_sheet
@@ -213,13 +214,12 @@ class PolicyDetailPage(QWidget):
         if p is None:
             self.back.emit()
             return
-        role = self.ctx.session.role
-        can = bool(role and role.can_edit_data)
+        can = self.ctx.session.can(Module.INSURANCE, Access.UPDATE)
         self.edit_btn.setVisible(can)
         self.add_btn.setVisible(can)
         self.scan.setVisible(can)
         self.panel.use_selbar = can
-        self.del_btn.setVisible(bool(role and role.can_manage_master))
+        self.del_btn.setVisible(self.ctx.session.can(Module.INSURANCE, Access.DELETE))
         self.title.setText(p.policy_number)
         bg, fg = theme.chip_colors(p.status)
         self.status_chip.setText(p.status)
@@ -425,12 +425,11 @@ class PolicyListView(QWidget):
         v.addWidget(self.panel, 1)
 
     def on_show(self) -> None:
-        role = self.ctx.session.role
-        can = bool(role and role.can_edit_data)
-        self.add_btn.setVisible(can)
-        self.edit_btn.setVisible(can)
-        self.del_btn.setVisible(bool(role and role.can_manage_master))
-        self.panel.use_selbar = can
+        ses = self.ctx.session
+        self.add_btn.setVisible(ses.can(Module.INSURANCE, Access.CREATE))
+        self.edit_btn.setVisible(ses.can(Module.INSURANCE, Access.UPDATE))
+        self.del_btn.setVisible(ses.can(Module.INSURANCE, Access.DELETE))
+        self.panel.use_selbar = ses.can(Module.INSURANCE, Access.UPDATE) or ses.can(Module.INSURANCE, Access.DELETE)
         self.refresh()
 
     def refresh(self) -> None:

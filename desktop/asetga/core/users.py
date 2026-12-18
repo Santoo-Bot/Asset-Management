@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .permissions import Access, Module, Permissions
 from . import fmt
 from .audit import AuditLog, ChangeSet
 from .db import Database, new_id
@@ -111,12 +112,15 @@ class UserService:
             self.throttle.record_failure(u.id)
         return ok
 
-    def create(self, username: str, full_name: str, role: Role, password: str) -> User:
+    def create(self, username: str, full_name: str, role: Role, password: str,
+               permissions: Permissions | None = None) -> User:
+        """[permissions] None = templat peran."""
         first = self.count() == 0
         if first and role is not Role.ADMIN:
             raise AppError("Pengguna pertama harus Admin GA")
         if not first:
-            self.session.require(lambda r: r.can_manage_users)
+            self.session.require(Module.USERS, Access.CREATE)
+        stored = None if first else _stored_permissions(role, permissions)
         uname = username.strip().lower()
         errors: dict[str, str] = {}
         if e := validate_username(uname):
@@ -133,38 +137,49 @@ class UserService:
         uid = new_id()
         with self.db.tx():
             self.db.exec(
-                "INSERT INTO users (id, username, fullName, role, passwordHash, pinHash, isActive, createdAt, updatedAt, deletedAt, syncState) "
-                "VALUES (?, ?, ?, ?, ?, NULL, 1, ?, ?, NULL, 'PENDING')",
-                (uid, uname, full_name.strip(), role.name, hash_password(password), now, now),
+                "INSERT INTO users (id, username, fullName, role, passwordHash, pinHash, isActive, createdAt, updatedAt, deletedAt, "
+                "syncState, permissions) VALUES (?, ?, ?, ?, ?, NULL, 1, ?, ?, NULL, 'PENDING', ?)",
+                (uid, uname, full_name.strip(), role.name, hash_password(password), now, now, stored),
             )
             if first:
                 # Pengguna pertama belum masuk; catat atas namanya sendiri.
                 self.session.login(User(uid, uname, full_name.strip(), role))
-            self.audit.log(AuditEntityType.USER, uid, AuditAction.CREATE, f"Pengguna {full_name.strip()} ({role.label}) ditambahkan")
+            label = "Kustom" if stored else role.label
+            self.audit.log(AuditEntityType.USER, uid, AuditAction.CREATE, f"Pengguna {full_name.strip()} ({label}) ditambahkan")
         return self.get(uid)
 
-    def _active_admins(self) -> int:
-        return self.db.scalar("SELECT COUNT(*) FROM users WHERE role = 'ADMIN' AND isActive = 1") or 0
+    def _keeps_manager(self, replace: User | None = None, remove_id: str | None = None) -> bool:
+        """Setelah perubahan harus tetap ada minimal satu pengguna aktif dengan akses penuh modul Pengguna."""
+        users = [User.from_row(r) for r in self.db.q("SELECT * FROM users")]
+        users = [replace if replace and u.id == replace.id else u for u in users if u.id != remove_id]
+        return any(u.is_active and u.permissions.has_full(Module.USERS) for u in users)
 
-    def update(self, user_id: str, full_name: str, role: Role, is_active: bool) -> User:
-        self.session.require(lambda r: r.can_manage_users)
+    def update(self, user_id: str, full_name: str, role: Role, is_active: bool,
+               permissions: Permissions | None = None) -> User:
+        """[permissions] None = templat peran."""
+        self.session.require(Module.USERS, Access.UPDATE)
         old = self.get(user_id)
         if old is None:
             raise AppError("Pengguna tidak ditemukan")
         if not full_name.strip():
             raise AppError("Periksa kembali isian", {FIELD_FULL_NAME: "Nama lengkap wajib diisi"})
-        loses_admin = old.role is Role.ADMIN and old.is_active and (role is not Role.ADMIN or not is_active)
-        if loses_admin and self._active_admins() <= 1:
-            raise AppError("Harus ada minimal satu Admin GA yang aktif")
         if user_id == self.session.user.id and not is_active:
             raise AppError("Anda tidak dapat menonaktifkan akun sendiri")
+        stored = _stored_permissions(role, permissions)
+        perms = Permissions.decode(stored) or Permissions.for_role(role)
+        new = User(old.id, old.username, full_name.strip(), role, is_active, perms, stored is not None)
+        if not self._keeps_manager(replace=new):
+            raise AppError(MSG_LAST_MANAGER)
         with self.db.tx():
             self.db.exec(
-                "UPDATE users SET fullName = ?, role = ?, isActive = ?, updatedAt = ?, syncState = 'PENDING' WHERE id = ?",
-                (full_name.strip(), role.name, 1 if is_active else 0, fmt.now_ms(), user_id),
+                "UPDATE users SET fullName = ?, role = ?, isActive = ?, permissions = ?, updatedAt = ?, syncState = 'PENDING' WHERE id = ?",
+                (full_name.strip(), role.name, 1 if is_active else 0, stored, fmt.now_ms(), user_id),
             )
-            ch = ChangeSet().field("Nama", old.full_name, full_name.strip()).field("Peran", old.role.label, role.label) \
+            ch = ChangeSet().field("Nama", old.full_name, full_name.strip()).field("Peran", old.role_label, new.role_label) \
                 .field("Aktif", old.is_active, is_active)
+            # Hanya modul yang centangnya berubah: "Akses Aset": "Lihat" → "Lihat, Tambah".
+            for module, before, after in old.permissions.diff(new.permissions):
+                ch.field(f"Akses {module}", before, after)
             if ch:
                 self.audit.log(AuditEntityType.USER, user_id, AuditAction.UPDATE, f"Data pengguna {full_name.strip()} diubah", ch)
         updated = self.get(user_id)
@@ -176,7 +191,7 @@ class UserService:
         if self.session.user is None:
             raise AppError(MSG_NO_ACCESS)
         if user_id != self.session.user.id:
-            self.session.require(lambda r: r.can_manage_users)
+            self.session.require(Module.USERS, Access.UPDATE)
         if e := validate_password(new_password):
             raise AppError(e, {FIELD_PASSWORD: e})
         old = self.get(user_id)
@@ -190,14 +205,25 @@ class UserService:
             self.audit.log(AuditEntityType.USER, user_id, AuditAction.UPDATE, f"Kata sandi {old.full_name} diubah")
 
     def delete(self, user_id: str) -> None:
-        self.session.require(lambda r: r.can_manage_users)
+        self.session.require(Module.USERS, Access.DELETE)
         if user_id == self.session.user.id:
             raise AppError("Anda tidak dapat menghapus akun sendiri")
         u = self.get(user_id)
         if u is None:
             raise AppError("Pengguna tidak ditemukan")
-        if u.role is Role.ADMIN and u.is_active and self._active_admins() <= 1:
-            raise AppError("Harus ada minimal satu Admin GA")
+        if not self._keeps_manager(remove_id=user_id):
+            raise AppError(MSG_LAST_MANAGER)
         with self.db.tx():
             self.db.exec("DELETE FROM users WHERE id = ?", (user_id,))
             self.audit.log(AuditEntityType.USER, user_id, AuditAction.DELETE, f"Pengguna {u.full_name} (@{u.username}) dihapus permanen")
+
+
+MSG_LAST_MANAGER = "Harus ada minimal satu pengguna aktif dengan akses penuh modul Pengguna (Lihat, Tambah, Ubah, Hapus)"
+
+
+def _stored_permissions(role: Role, permissions: Permissions | None) -> str | None:
+    """None bila centang sama dengan templat peran (label tetap nama peran); selain itu bentuk tersimpan."""
+    if permissions is None:
+        return None
+    p = permissions.normalized()
+    return None if p == Permissions.for_role(role).normalized() else p.encode()

@@ -6,6 +6,7 @@ import datetime as _dt
 import re
 from dataclasses import dataclass, field, replace
 
+from .permissions import Access, Module
 from . import calc, fmt
 from .audit import AuditLog, ChangeSet
 from .db import Database, new_id
@@ -263,7 +264,7 @@ class AssetService:
     # ------------------------------------------------------------ simpan
     def save(self, inp: AssetInput, qr_same_as_code: bool = False) -> str:
         """Simpan aset baru/ubah. [qr_same_as_code] = Kode QR diisi sama dengan kode aset (juga bila kode dibuat otomatis)."""
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.ASSET, Access.UPDATE if inp.id else Access.CREATE)
         today = fmt.today()
         check = replace(inp, code=inp.code or "AUTO", qr_code="X" if qr_same_as_code else inp.qr_code)
         errors = validate(check, today)
@@ -371,7 +372,7 @@ class AssetService:
 
     # ------------------------------------------------------------ Write Off & hapus
     def write_off(self, asset_id: str, date: _dt.date, value: int | None, note: str = "") -> None:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.ASSET, Access.UPDATE)
         old = self.get_row(asset_id)
         if old is None:
             raise AppError("Aset tidak ditemukan")
@@ -396,7 +397,7 @@ class AssetService:
 
     def delete(self, ids: list[str], reason: str) -> tuple[int, list[str]]:
         """Hapus permanen beserta riwayatnya. Mengembalikan (jumlah, path foto yang perlu dibersihkan)."""
-        self.session.require(lambda r: r.can_manage_master, "Hanya Admin GA yang dapat menghapus aset")
+        self.session.require(Module.ASSET, Access.DELETE, "Anda tidak memiliki akses untuk menghapus aset")
         if not reason.strip():
             raise AppError("Alasan penghapusan wajib diisi")
         count = 0

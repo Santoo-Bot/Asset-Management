@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from ..core.permissions import Access, Module
 from .. import APP_NAME, VERSION
 from . import icons, theme
 from .account_page import AccountPage
@@ -146,20 +147,20 @@ class Shell(QWidget):
         self.users = UsersPage(ctx)
         self.audit = AuditPage(ctx)
         self.account = AccountPage(ctx)
-        # (judul menu, ikon, halaman, boleh tampil?)
+        # (judul menu, ikon, halaman, modul yang wajib bisa dilihat; None = selalu tampil)
         self.pages = [
-            ("Dashboard", "dashboard", self.dashboard, lambda r: True),
-            ("Aset", "aset", self.assets, lambda r: True),
-            ("Scan", "scan", self.scan, lambda r: True),
-            ("Stok", "stok", self.stock, lambda r: True),
-            ("Servis", "servis", self.services, lambda r: True),
-            ("Stock opname", "opname", self.opname, lambda r: True),
-            ("Asuransi", "asuransi", self.insurance, lambda r: True),
-            ("Master data", "master", self.masters, lambda r: True),
-            ("Backup & restore", "backup", self.backup, lambda r: r.can_manage_master),
-            ("Pengguna", "pengguna", self.users, lambda r: r.can_manage_users),
-            ("Audit log", "audit", self.audit, lambda r: True),
-            ("Akun & pengaturan", "akun", self.account, lambda r: True),
+            ("Dashboard", "dashboard", self.dashboard, Module.DASHBOARD),
+            ("Aset", "aset", self.assets, Module.ASSET),
+            ("Scan", "scan", self.scan, Module.LABEL),
+            ("Stok", "stok", self.stock, Module.STOCK),
+            ("Servis", "servis", self.services, Module.SERVICE),
+            ("Stock opname", "opname", self.opname, Module.OPNAME),
+            ("Asuransi", "asuransi", self.insurance, Module.INSURANCE),
+            ("Master data", "master", self.masters, Module.MASTER),
+            ("Backup & restore", "backup", self.backup, Module.BACKUP),
+            ("Pengguna", "pengguna", self.users, Module.USERS),
+            ("Audit log", "audit", self.audit, Module.AUDIT),
+            ("Akun & pengaturan", "akun", self.account, None),
         ]
         for _, _, page, _ in self.pages:
             self.stack.addWidget(page)
@@ -195,10 +196,10 @@ class Shell(QWidget):
     def rebuild(self) -> None:
         u = self.ctx.session.user
         self.user_name.setText(u.full_name if u else "")
-        self.user_role.setText(u.role.label if u else "")
+        self.user_role.setText(u.role_label if u else "")
         initials = "".join(w[0] for w in (u.full_name.split()[:2] if u else []) if w).upper()
         self.avatar.setText(initials or "?")
-        self.visible = [(t, ic, p) for t, ic, p, ok in self.pages if u and ok(u.role)]
+        self.visible = [(t, ic, p) for t, ic, p, m in self.pages if u and (m is None or u.can(m, Access.READ))]
         muted = theme.c()["text"]
         self.nav.blockSignals(True)
         self.nav.clear()

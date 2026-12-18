@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as _dt
 from dataclasses import dataclass, field
 
+from .permissions import Access, Module
 from . import fmt
 from .audit import AuditLog
 from .db import Database, new_id
@@ -203,7 +204,7 @@ class OpnameService:
 
     # ------------------------------------------------------------ langkah 1: buat sesi
     def create(self, name: str, date: _dt.date, note: str | None = None) -> str:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.OPNAME, Access.CREATE)
         clean = (name or "").strip()
         if not clean:
             raise AppError("Nama sesi wajib diisi", {FIELD_NAME: "Wajib diisi"})
@@ -221,7 +222,7 @@ class OpnameService:
 
     # ------------------------------------------------------------ langkah 2: daftar aset
     def _add(self, session_id: str, asset_ids: list[str], source: str) -> AddResult:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.OPNAME, Access.UPDATE)
         s = self._open(session_id)
         requested = list(dict.fromkeys(asset_ids))
         if not requested:
@@ -282,14 +283,14 @@ class OpnameService:
         return self._add(session_id, [r.asset_id for r in preview.valid], "upload Excel")
 
     def remove_item(self, session_id: str, item_id: str) -> None:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.OPNAME, Access.UPDATE)
         self._open(session_id)
         if not self.db.exec("DELETE FROM audit_items WHERE sessionId = ? AND id = ?", (session_id, item_id)):
             raise AppError("Aset tidak ada di sesi ini")
 
     # ------------------------------------------------------------ langkah 3: cek fisik
     def scan(self, session_id: str, code: str) -> ScanOutcome:
-        self.session.require(lambda r: r.can_edit_data, "Anda tidak memiliki akses")
+        self.session.require(Module.OPNAME, Access.UPDATE, "Anda tidak memiliki akses")
         self._open(session_id)
         clean = (code or "").strip()
         if not clean:
@@ -317,7 +318,7 @@ class OpnameService:
             return ScanOutcome("unknown", clean)
 
     def update_item(self, session_id: str, item_id: str, found: bool, condition: AssetCondition | None, note: str | None) -> None:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.OPNAME, Access.UPDATE)
         self._open(session_id)
         item = self.db.one("SELECT * FROM audit_items WHERE id = ? AND sessionId = ?", (item_id, session_id))
         if item is None:
@@ -340,7 +341,7 @@ class OpnameService:
 
     # ------------------------------------------------------------ langkah 4: selesai
     def finish(self, session_id: str, note: str = "") -> None:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.OPNAME, Access.UPDATE)
         s = self._open(session_id)
         if s.total == 0:
             raise AppError("Tambahkan aset ke sesi terlebih dahulu")
@@ -353,7 +354,7 @@ class OpnameService:
                            f"{s.outside} di luar daftar")
 
     def delete(self, session_id: str) -> None:
-        self.session.require(lambda r: r.can_manage_master)
+        self.session.require(Module.OPNAME, Access.DELETE)
         s = self.get(session_id)
         if s is None:
             raise AppError("Sesi tidak ditemukan")

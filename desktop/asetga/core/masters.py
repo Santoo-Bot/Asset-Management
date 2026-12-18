@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 
+from .permissions import Access, Module
 from . import fmt
 from .audit import AuditLog, ChangeSet
 from .db import Database, new_id
@@ -86,14 +87,16 @@ class MasterService:
         if ch:
             self.audit.log(AuditEntityType.MASTER, item_id, AuditAction.UPDATE, f"{label} {name} diubah", ch)
 
-    def _admin(self) -> None:
-        self.session.require(lambda r: r.can_manage_master)
+    def _admin(self, item_id: str | None = None, delete: bool = False) -> None:
+        """Hak akses master data: item_id kosong = Tambah, terisi = Ubah, [delete] = Hapus."""
+        access = Access.DELETE if delete else (Access.UPDATE if item_id else Access.CREATE)
+        self.session.require(Module.MASTER, access)
 
     # ------------------------------------------------------------ simpan (item_id kosong = baru)
     def save_simple(self, t: MasterType, item_id: str, name: str) -> str:
         """Divisi, satuan, tipe asuransi."""
         assert t in (MasterType.DIVISION, MasterType.UNIT, MasterType.INSURANCE_TYPE)
-        self._admin()
+        self._admin(item_id)
         name = name.strip()
         self._name_check(t, name, item_id)
         now = fmt.now_ms()
@@ -112,7 +115,7 @@ class MasterService:
         return item_id
 
     def save_status(self, item_id: str, name: str) -> str:
-        self._admin()
+        self._admin(item_id)
         t = MasterType.STATUS
         name = name.strip()
         self._name_check(t, name, item_id)
@@ -135,7 +138,7 @@ class MasterService:
 
     def save_category(self, item_id: str, name: str, life_years: int, residual_percent: float | None) -> str:
         """Kode prefix tidak diisi pengguna lagi (30/11/2026). Kolom codePrefix (unik, wajib di skema Room) diisi id kategori."""
-        self._admin()
+        self._admin(item_id)
         name = name.strip()
         errors: dict[str, str] = {}
         if e := validate_name(name):
@@ -172,7 +175,7 @@ class MasterService:
         return item_id
 
     def save_location(self, item_id: str, name: str, address: str | None) -> str:
-        self._admin()
+        self._admin(item_id)
         name, address = name.strip(), _trim(address)
         self._name_check(MasterType.LOCATION, name, item_id)
         now = fmt.now_ms()
@@ -193,7 +196,7 @@ class MasterService:
         return item_id
 
     def save_department(self, item_id: str, name: str, division_id: str | None) -> str:
-        self._admin()
+        self._admin(item_id)
         name = name.strip()
         errors: dict[str, str] = {}
         err = validate_name(name) or ("Nama departemen sudah ada" if self._dup(MasterType.DEPARTMENT, name, item_id) else None)
@@ -230,7 +233,7 @@ class MasterService:
     def save_contact(self, t: MasterType, item_id: str, name: str, phone: str | None, email: str | None, address: str | None) -> str:
         """Vendor & perusahaan asuransi."""
         assert t in (MasterType.VENDOR, MasterType.INSURER)
-        self._admin()
+        self._admin(item_id)
         name, phone, email, address = name.strip(), _trim(phone), _trim(email), _trim(address)
         errors = validate_contact(name, phone, email)
         if FIELD_NAME not in errors and self._dup(t, name, item_id):
@@ -293,7 +296,7 @@ class MasterService:
         return out
 
     def delete(self, t: MasterType, item_id: str) -> None:
-        self._admin()
+        self._admin(item_id, delete=True)
         row = self.get(t, item_id)
         if row is None:
             raise AppError("Data tidak ditemukan")

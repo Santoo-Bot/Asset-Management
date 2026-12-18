@@ -634,3 +634,51 @@ def test_layar_masuk_ringkas_dengan_hak_cipta(win, app):
     pw.show_action.trigger()
     assert pw.echoMode() == QLineEdit.EchoMode.Password
     win.login.grab()
+
+
+def test_pengguna_hak_akses_checkbox_dan_menu(win, app, monkeypatch):
+    from asetga.core import permissions
+    from asetga.core.models import Role
+    from asetga.core.permissions import Access, Module, Permissions
+    from asetga.ui.users_page import UserDialog
+
+    ctx = win.ctx
+    ctx.users.create("admin", "Admin GA", Role.ADMIN, "Rahasia123")
+    win.login.username.setText("admin")
+    win.login.pw.setText("Rahasia123")
+    win.login._login()
+    dlg = UserDialog(win, ctx)
+    g = dlg.grid
+    # Templat Staf GA terisi; Dashboard hanya punya kotak Lihat.
+    assert g.boxes[(Module.ASSET, Access.UPDATE)].isChecked() and not g.boxes[(Module.ASSET, Access.DELETE)].isChecked()
+    assert (Module.DASHBOARD, Access.DELETE) not in g.boxes
+    assert not dlg.is_custom()
+    # Centang Hapus aset → Kustom; pilih peran Viewer → kembali ke templat Viewer.
+    g.boxes[(Module.ASSET, Access.DELETE)].click()
+    assert dlg.is_custom() and dlg.role_hint.text().startswith("Kustom")
+    dlg.role.set_value(Role.VIEWER.name)
+    assert not dlg.is_custom() and not g.boxes[(Module.ASSET, Access.CREATE)].isChecked()
+    # Kotak kolom "Hapus" = centang Hapus di semua modul (Lihat ikut tercentang).
+    g.col_boxes[Access.DELETE].click()
+    assert g.perms.can(Module.BACKUP, Access.DELETE) and g.perms.can(Module.BACKUP, Access.READ)
+    g.col_boxes[Access.DELETE].click()
+    assert not g.perms.can(Module.BACKUP, Access.DELETE)
+    dlg.grid.grab()
+    # Simpan pengguna Viewer + akses Lihat Pengguna dimatikan... Viewer tanpa Asuransi & Stok.
+    dlg.username.setText("tamu")
+    dlg.full_name.setText("Tamu")
+    dlg.pw.setText("Rahasia123")
+    perms = Permissions.for_role(Role.VIEWER)
+    perms = permissions.toggle(perms, Module.STOCK, Access.READ)
+    perms = permissions.toggle(perms, Module.INSURANCE, Access.READ)
+    dlg.grid.set_permissions(perms)
+    dlg.save()
+    tamu = ctx.users.authenticate("tamu", "Rahasia123")
+    assert tamu.role_label == "Kustom" and not tamu.can(Module.STOCK, Access.READ)
+    # Masuk sebagai tamu: menu Stok, Asuransi, Pengguna, dan Backup tidak tampil.
+    ctx.session.login(tamu)
+    win.shell.rebuild()
+    names = [win.shell.nav.item(i).toolTip() for i in range(win.shell.nav.count())]
+    for hidden in ("Stok", "Asuransi", "Pengguna", "Backup & restore"):
+        assert hidden not in names
+    assert "Aset" in names and "Akun & pengaturan" in names

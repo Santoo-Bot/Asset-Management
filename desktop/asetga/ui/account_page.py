@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QDialog, QGridLayout, QGroupBox, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
+from ..core.permissions import Access, Module
 from .. import VERSION
 from .users_page import ResetPasswordDialog
 from ..core.models import AppError
@@ -84,12 +85,11 @@ class AccountPage(QWidget):
 
     def on_show(self) -> None:
         u = self.ctx.session.user
-        self.who.setText(f"{u.full_name} (@{u.username}) · {u.role.label}" if u else "")
+        self.who.setText(f"{u.full_name} (@{u.username}) · {u.role_label}" if u else "")
         self.theme.blockSignals(True)
         self.theme.set_value(self.ctx.pref("theme_mode", "SYSTEM"))
         self.theme.blockSignals(False)
-        role = self.ctx.session.role
-        self.app_box.setVisible(bool(role and role.can_manage_master))
+        self.app_box.setVisible(self.ctx.session.can(Module.MASTER, Access.UPDATE))
         from ..core import fmt
 
         self.company.setText(self.ctx.settings.company_name())

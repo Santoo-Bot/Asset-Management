@@ -4,7 +4,7 @@ Aplikasi Android **offline-first** "Aset GA" (Sistem Manajemen Aset & Inventaris
 Pengguna proyek berkomunikasi dalam **Bahasa Indonesia**; semua teks UI, pesan error, komentar kode, dan pesan commit memakai Bahasa Indonesia.
 
 ## Stack
-- Kotlin 2.1, Jetpack Compose Material 3, MVVM + Clean Architecture ringan, Hilt, Room 2.7 (DB versi **13**), Navigation Compose (route `@Serializable`), Paging 3, WorkManager, CameraX + ML Kit, ZXing, Coil.
+- Kotlin 2.1, Jetpack Compose Material 3, MVVM + Clean Architecture ringan, Hilt, Room 2.7 (DB versi **14**), Navigation Compose (route `@Serializable`), Paging 3, WorkManager, CameraX + ML Kit, ZXing, Coil.
 - minSdk 26, target/compileSdk 36, JDK 17. Package `id.perusahaan.asetga` (debug: suffix `.debug`).
 - XLSX ditulis/dibaca sendiri (`domain/excel`, tanpa Apache POI).
 
@@ -30,7 +30,7 @@ UI hanya bergantung pada interface `domain/repository`.
 2. **Tidak ada soft delete.** Hapus = permanen + audit log. Master data hanya bisa dihapus bila tidak dipakai (pesan menyebut pemakainya). Hapus aset, barang, pengguna, master: khusus Admin GA.
 3. **Setiap perubahan skema Room = migrasi baru** di `Migrations` (jangan destructive). Migrasi harus **aman dijalankan ulang** (`addColumnIfMissing`, `CREATE ... IF NOT EXISTS`, `INSERT OR IGNORE`). Perbarui `MigrationTest`/`MigrationRerunTest`.
 4. **Audit log atomik**: tulis perubahan data dan catatan audit dalam satu transaksi. Riwayat perubahan hanya mencatat field yang berubah (lama → baru).
-5. Peran diperiksa di UI **dan** repository (`SessionManager.denyUnless`). Admin GA / Staf GA / Viewer.
+5. **Hak akses per modul** (sejak 18/12/2026) diperiksa di UI **dan** repository: Android `SessionManager.denyUnless(AppModule, Access)` / `User.can(...)`, desktop `session.require(Module, Access)` / `session.can(...)`. 12 modul sesuai menu × Lihat/Tambah/Ubah/Hapus (`domain/model/Permissions.kt` = `desktop/asetga/core/permissions.py`). Peran Admin GA / Staf GA / Viewer = **templat** centang; kolom `users.permissions` (NULL = templat, mis. "ASSET=RCUD;STOCK=R"). Selalu harus ada ≥ 1 pengguna aktif dengan akses penuh modul Pengguna. Pemetaan: import = Tambah (perbarui = Ubah), export/label = Lihat, Write Off = Ubah aset, transaksi stok = Ubah stok, Backup: Tambah = buat backup, Ubah = restore, Hapus = hapus seluruh data; pengaturan residu & nama perusahaan = Ubah master data. Modul/tombol baru wajib memakai pemeriksaan ini.
 6. Tindakan berbahaya (reset data, restore, hapus pengguna, PIN, matikan kunci) minta konfirmasi kata sandi (`ReauthViewModel`).
 7. Kolom baru template import aset **ditambahkan di akhir**; urutan kolom yang ada tidak diubah (kecuali pengguna meminta urutan baru, seperti 30/11/2026). Import mencocokkan kolom lewat nama judul.
 11. **Paritas Android ↔ desktop (permintaan pengguna 30/11/2026):** setiap perubahan fitur, aturan, data, template, atau teks di satu platform **otomatis dikerjakan juga di platform lainnya** dalam pekerjaan yang sama (commit Android + `desktop/`), lalu kirim APK dan zip desktop. Tampilan disesuaikan dengan pola masing-masing platform (HP vs laptop), tetapi fungsi dan aturannya sama. Bila perubahan memang hanya cocok untuk satu platform (mis. kamera HP, menu samping laptop), sebutkan ke pengguna. Daftar perbedaan yang masih ada: `konteks-proyek.md` bagian "Perbedaan Android vs desktop".
@@ -57,6 +57,6 @@ Pesan commit dalam Bahasa Indonesia, ringkas, menjelaskan apa & kenapa. Jangan c
 ## Aplikasi desktop (Windows) — folder `desktop/`
 - Python 3.12 + PySide6 (Qt 6), dibungkus PyInstaller (satu folder, portable). Data di `<folder exe>/data` (`aset_ga.db` + `photos/`).
 - **Database identik dengan Room Android**: tabel dibuat dari `desktop/asetga/resources/room_schema.json` (skema Room, dilampirkan di Release `build-N`), termasuk `room_master_table` & `user_version`. Format backup `.gabak`, hash kata sandi, nilai enum, tanggal (epochDay) sama dengan Android → backup bisa dipindah HP ↔ laptop.
-- Bila skema Room berubah: salin JSON skema baru, sesuaikan `desktop/asetga/core`, jalankan `python desktop/tools/make_android_fixture.py` (memperbarui fixture `DesktopCompatTest`). CI Android memberi peringatan bila skema desktop tertinggal.
+- Bila skema Room berubah: salin JSON skema baru (`room-schema-N.json` di Release `build-N`), tambah langkah di `core/db.py` `MIGRATIONS` (database laptop lama & backup lama dimutakhirkan otomatis, sama dengan Migrations Android), sesuaikan `desktop/asetga/core`, jalankan `python desktop/tools/make_android_fixture.py` (memperbarui fixture `DesktopCompatTest`). CI Android memberi peringatan bila skema desktop tertinggal.
 - `asetga/core` = logika tanpa Qt (aturan sama dengan repository Android: peran, audit atomik, hapus permanen, Write Off). `asetga/ui` = layar.
 - Test: `cd desktop && python -m pytest -q tests`. CI `.github/workflows/desktop.yml` (windows-latest) → Release `desktop-N` berisi `AsetGA-desktop-N.zip`.

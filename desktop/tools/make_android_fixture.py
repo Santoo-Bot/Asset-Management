@@ -24,6 +24,8 @@ from asetga.core.db import Database  # noqa: E402
 from asetga.core.masters import MasterService  # noqa: E402
 from asetga.core.models import AssetCondition, MasterType, Role  # noqa: E402
 from asetga.core.session import Session  # noqa: E402
+from asetga.core import permissions  # noqa: E402
+from asetga.core.permissions import Access, Module, Permissions  # noqa: E402
 from asetga.core.users import UserService  # noqa: E402
 
 OUT = ROOT.parent / "app" / "src" / "test" / "resources" / "desktop-compat" / "desktop-backup.gabak"
@@ -35,7 +37,12 @@ def main() -> None:
     db = Database(work / "aset_ga.db")
     s = Session()
     audit = AuditLog(db, s)
-    UserService(db, s, audit).create("admin", "Admin Desktop", Role.ADMIN, "Rahasia123")
+    users = UserService(db, s, audit)
+    users.create("admin", "Admin Desktop", Role.ADMIN, "Rahasia123")
+    s.login(users.authenticate("admin", "Rahasia123"))
+    # Pengguna dengan hak akses kustom (Staf GA + Hapus aset) — dibaca Room di DesktopCompatTest.
+    staf = Permissions.for_role(Role.STAFF)
+    users.create("gudang", "Staf Gudang", Role.STAFF, "Rahasia123", permissions.toggle(staf, Module.ASSET, Access.DELETE))
     m = MasterService(db, s, audit)
     loc = m.save_location("", "Kantor Pusat", "Jl. Contoh 1")
     div = m.save_simple(MasterType.DIVISION, "", "Operasional")

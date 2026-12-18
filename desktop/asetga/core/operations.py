@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as _dt
 from dataclasses import dataclass
 
+from .permissions import Access, Module
 from . import fmt
 from .audit import AuditLog, ChangeSet
 from .db import Database, new_id
@@ -79,7 +80,7 @@ class OperationService:
     # ------------------------------------------------------------ mutasi
     def record_mutation(self, asset_id: str, date: _dt.date | None, to_location_id: str | None, to_user_location: str) -> None:
         """Mutasi hanya mencatat lokasi dan pengguna / detail lokasi. Data aset ikut diperbarui."""
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.MUTATION, Access.CREATE)
         with self.db.tx():
             a = self.db.one("SELECT * FROM assets WHERE id = ?", (asset_id,))
             if a is None:
@@ -156,7 +157,7 @@ class OperationService:
         return [(r, service_due_status(fmt.from_epoch_day(r["nextServiceDate"]), today)) for r in rows]
 
     def save_service(self, inp: ServiceInput) -> str:
-        self.session.require(lambda r: r.can_edit_data)
+        self.session.require(Module.SERVICE, Access.UPDATE if inp.id else Access.CREATE)
         errors = validate_service(inp, fmt.today())
         if errors:
             raise AppError("Periksa kembali isian", errors)

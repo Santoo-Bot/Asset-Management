@@ -11,6 +11,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QHBoxLayout, QMenu, QProgressDialog, QStackedWidget, QVBoxLayout, \
     QWidget
 
+from ..core.permissions import Access, Module
 from ..core import calc, fmt
 from ..core.models import WRITE_OFF_ID, AppError, AssetCondition, parse_accessories
 from .asset_detail import AssetDetailPage
@@ -115,9 +116,8 @@ class AssetListView(QWidget):
         QShortcut(QKeySequence("Return"), self.table, activated=self._open_current)
 
     def on_show(self) -> None:
-        role = self.ctx.session.role
-        self.add_btn.setVisible(bool(role and role.can_edit_data))
-        self.delete_btn.setVisible(bool(role and role.can_manage_master))
+        self.add_btn.setVisible(self.ctx.session.can(Module.ASSET, Access.CREATE))
+        self.delete_btn.setVisible(self.ctx.session.can(Module.ASSET, Access.DELETE))
         self.refresh()
 
     def refresh(self) -> None:
