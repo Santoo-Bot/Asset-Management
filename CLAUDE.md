@@ -27,7 +27,7 @@ UI hanya bergantung pada interface `domain/repository`.
 
 ## Aturan wajib
 1. **Jangan menambah menu/tombol yang tidak diminta.** Letakkan aksi baru di menu/dialog yang sudah ada bila memungkinkan.
-2. **Tidak ada soft delete.** Hapus = permanen + audit log. Master data hanya bisa dihapus bila tidak dipakai (pesan menyebut pemakainya). Hapus aset, barang, pengguna, master: khusus Admin GA.
+2. **Tidak ada soft delete.** Hapus = permanen + audit log. Master data hanya bisa dihapus bila tidak dipakai (pesan menyebut pemakainya). Hapus aset, barang, pengguna, master: butuh centang Hapus di modulnya (templat: hanya Admin GA).
 3. **Setiap perubahan skema Room = migrasi baru** di `Migrations` (jangan destructive). Migrasi harus **aman dijalankan ulang** (`addColumnIfMissing`, `CREATE ... IF NOT EXISTS`, `INSERT OR IGNORE`). Perbarui `MigrationTest`/`MigrationRerunTest`.
 4. **Audit log atomik**: tulis perubahan data dan catatan audit dalam satu transaksi. Riwayat perubahan hanya mencatat field yang berubah (lama → baru).
 5. **Hak akses per modul** (sejak 18/12/2026) diperiksa di UI **dan** repository: Android `SessionManager.denyUnless(AppModule, Access)` / `User.can(...)`, desktop `session.require(Module, Access)` / `session.can(...)`. 12 modul sesuai menu × Lihat/Tambah/Ubah/Hapus (`domain/model/Permissions.kt` = `desktop/asetga/core/permissions.py`). Peran Admin GA / Staf GA / Viewer = **templat** centang; kolom `users.permissions` (NULL = templat, mis. "ASSET=RCUD;STOCK=R"). Selalu harus ada ≥ 1 pengguna aktif dengan akses penuh modul Pengguna. Pemetaan: import = Tambah (perbarui = Ubah), export/label = Lihat, Write Off = Ubah aset, transaksi stok = Ubah stok, Backup: Tambah = buat backup, Ubah = restore, Hapus = hapus seluruh data; pengaturan residu & nama perusahaan = Ubah master data. Modul/tombol baru wajib memakai pemeriksaan ini.
@@ -49,7 +49,7 @@ UI hanya bergantung pada interface `domain/repository`.
 - Asuransi: tipe & perusahaan asuransi (master), polis, aset per polis (manual / scan / upload).
 - Label QR: ukuran cetak **50 × 20 mm**, 1 label per halaman PDF; isi: QR, kode QR (1 baris, huruf menyesuaikan), kategori.
 - Foto disimpan di `filesDir/photos` (path relatif di DB); foto yatim dibersihkan saat app dibuka.
-- Backup terenkripsi (AES-256-GCM, PBKDF2) khusus Admin; passphrase tidak disimpan di mana pun.
+- Backup terenkripsi (AES-256-GCM, PBKDF2) sesuai hak akses modul Backup; passphrase tidak disimpan di mana pun.
 
 ## Commit
 Pesan commit dalam Bahasa Indonesia, ringkas, menjelaskan apa & kenapa. Jangan commit/push ke branch lain kecuali diminta.

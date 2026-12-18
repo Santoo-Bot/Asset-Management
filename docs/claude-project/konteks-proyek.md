@@ -10,12 +10,18 @@
 - **Bahasa:** seluruh aplikasi dan komunikasi dalam Bahasa Indonesia. Tema warna BCA Life (biru #0060AF), terang/gelap.
 - **Paritas (30/11/2026):** setiap perubahan di satu platform otomatis dikerjakan juga di platform lain (CLAUDE.md aturan 11). Perbedaan yang masih ada: bagian 9.
 
-## 2. Peran pengguna
-| Peran | Hak |
+## 2. Peran & hak akses pengguna
+**Sejak 18/12/2026 hak akses diatur per pengguna per modul** dengan checkbox Lihat / Tambah / Ubah / Hapus. Peran menjadi **templat** centang; bila centang diubah, label peran tampil "Kustom".
+
+| Peran (templat) | Isi centang |
 |---|---|
-| Admin GA | Semua, termasuk master data, pengguna, hapus permanen, backup/restore, reset data |
-| Staf GA | Tambah/ubah aset, mutasi, servis, stok, opname, import, polis |
-| Viewer | Hanya melihat |
+| Admin GA | Semua modul, semua akses |
+| Staf GA | Lihat + Tambah + Ubah: Aset, Servis, Stok, Stock opname, Asuransi; Lihat + Tambah: Mutasi; Lihat: Dashboard, Label & Scan, Master data, Audit log. Tanpa Pengguna & Backup |
+| Viewer | Lihat saja: semua modul kecuali Pengguna & Backup |
+
+Modul (sesuai menu): Dashboard, Aset, Mutasi, Servis, Stok, Stock opname, Asuransi, Label & Scan, Master data, Pengguna, Audit log, Backup & restore. Akses yang tidak berlaku tidak diberi kotak (mis. Dashboard, Label & Scan, Audit log hanya Lihat; Mutasi Lihat/Tambah; Servis Lihat/Tambah/Ubah).
+Pemetaan aksi khusus: import = Tambah (mode perbarui = Ubah), export & cetak label = Lihat, Write Off = Ubah aset, transaksi stok masuk/keluar = Ubah stok, Backup: Tambah = buat backup, Ubah = restore, Hapus = hapus seluruh data; pengaturan residu & nama perusahaan = Ubah master data.
+Aturan: Tambah/Ubah/Hapus otomatis ikut mencentang Lihat; menu/tab tampil hanya bila modul boleh dilihat; minimal satu pengguna aktif harus punya akses penuh modul Pengguna; perubahan hak akses tidak meminta kata sandi (keputusan pengguna) tetapi tercatat di audit log (hanya modul yang berubah).
 
 Login kata sandi + PIN/biometrik, kunci otomatis setelah 1 menit di latar belakang, pembatasan percobaan login (jeda bertahap). Tindakan berbahaya (reset data, restore, hapus pengguna, atur PIN, mematikan kunci) meminta kata sandi lagi.
 
@@ -33,9 +39,10 @@ Login kata sandi + PIN/biometrik, kunci otomatis setelah 1 menit di latar belaka
 | Asuransi | Master tipe asuransi & perusahaan asuransi; polis (periode, premi, nilai pertanggungan); aset per polis lewat pilih manual, scan, atau upload Excel; status polis Aktif/Segera berakhir/Berakhir |
 | Dashboard & pengingat | Ringkasan aset, nilai buku, garansi, servis jatuh tempo, stok reorder; notifikasi harian |
 | Import/Export | Template import aset dengan dropdown; mode tambah baru atau **perbarui aset yang ada** (dicocokkan lewat Kode Aset, sel kosong = nilai lama). Import membaca kolom lewat **nama judul** (bukan posisi). Export Excel/CSV |
-| Backup | Backup terenkripsi (AES-256) database + foto, khusus Admin; passphrase tidak disimpan di mana pun |
+| Backup | Backup terenkripsi (AES-256) database + foto, sesuai hak akses modul Backup & restore (Tambah = buat, Ubah = restore); passphrase tidak disimpan di mana pun |
 | Master data | Kategori (nama, umur ekonomis, residu — **tanpa kode prefix**), Lokasi, Divisi, Departemen (di bawah Divisi), Vendor, Satuan, Tipe asuransi, Perusahaan asuransi, **Status aset** |
-| Lainnya | Audit log, pengguna & peran, pengaturan, hapus seluruh data, laporan crash |
+| Pengguna | Tambah/ubah/hapus pengguna, atur ulang kata sandi, **tabel checkbox hak akses per modul** (kotak semua per kolom, klik nama modul = semua akses modul itu), peran sebagai templat |
+| Lainnya | Audit log, pengaturan, hapus seluruh data, laporan crash |
 
 ## 4. Urutan kolom template import aset
 **Desktop (atas permintaan pengguna 30/11/2026):** Kode Aset*, Kode QR*, Nama Aset*, Kategori*, No. Seri, Tgl Perolehan*, Harga Perolehan*, Garansi s/d, Kelengkapan, Kondisi*, Catatan, Status*, Lokasi*, Pengguna / Detail Lokasi, Divisi, Departemen, Vendor, Nomor PR, Nomor PO, Nomor GR, Pemohon Pembelian, Nomor Memo, Tanggal Memo, Tindak Lanjut, Berita Acara Serah Terima.
@@ -62,6 +69,7 @@ Karena import dicocokkan lewat nama judul kolom, template keduanya saling bisa d
 - **Integrasi HP ↔ laptop (30/11/2026, dibahas, belum diputuskan):** pilihan yang dibahas: tetap manual lewat `.gabak`, sinkron Wi-Fi lokal, folder bersama, atau server kantor. OneDrive hanya disarankan sebagai **jalur pemindah file backup `.gabak`**, bukan tempat database aktif.
 - **Aset: kotak centang & foto (04/12/2026, permintaan pengguna; build-65 / desktop-32):** kotak centang di setiap aset + kotak **Pilih semua** (kosong / sebagian / semua). Android: baris "Pilih semua (N)" di atas daftar (ikon Pilih semua di bilah atas dihapus), memilih semua aset yang cocok dengan pencarian & filter; aset yang tidak lagi cocok dilepas dari pilihan saat filter berubah; tekan lama tetap bisa dipakai. Desktop: kolom kotak centang di kiri tabel, kotak Pilih semua di pojok kiri atas (mengikuti hasil cari per kolom); klik/Ctrl/Shift tetap bisa dipakai. Foto di detail aset bisa diketuk/diklik → layar penuh dengan **zoom** (cubit / gulir / ketuk dua kali, tombol − + Pas layar di desktop) dan tombol **Unduh**; nama file = **kode aset** (mis. `2026-001.jpg`, karakter terlarang diganti "-"; `util/FileNames.assetPhoto` = `core/photos.download_name`). Android menyimpan lewat jendela Simpan (bisa pilih Download/Drive); desktop menyarankan folder Downloads. Tidak ada perubahan skema database.
 - **Layar masuk lebih sederhana (18/12/2026, permintaan pengguna; build-67 / desktop-35):** gaya "dua panel ringkas" dipilih lewat pertanyaan pilihan. Desktop: panel biru kiri hanya logo, "Aset GA", subjudul "Sistem Manajemen Aset & Inventaris" (daftar fitur dihapus); panel kanan isian tanpa kartu; ikon mata di isian kata sandi; jendela sempit (< 900 px) menyembunyikan panel biru dan menampilkan logo kecil. Android: panel biru ringkas di atas (logo, nama, subjudul) dengan sudut bawah membulat, judul "Masuk ke Aset GA"; layar kunci memakai panel yang sama. Petunjuk "Lupa kata sandi" dihapus dari login (pengguna hanya memilih mempertahankan subjudul). **Hak cipta "© <tahun berjalan> Susanto"** di layar login, buat Admin pertama, dan kunci (`util/Copyright.kt` = `core/about.py`).
+- **Hak akses per modul (18/12/2026, permintaan pengguna; build-73 / desktop-37+):** lihat bagian 2. Keputusan lewat pertanyaan pilihan: peran = templat; modul sesuai menu; pemetaan aksi khusus usulan Claude; **tanpa** konfirmasi kata sandi saat mengubah hak akses. **Skema database naik ke 14** (kolom `users.permissions`, NULL = templat; migrasi `MIGRATION_13_14` Android = `core/db.py MIGRATIONS` desktop). Database laptop lama dan backup versi 13 dimutakhirkan otomatis; backup versi 14 tidak bisa dibuka aplikasi versi lama → **HP dan laptop harus diperbarui bersamaan**.
 - **Layar masuk revisi (18/12/2026, permintaan pengguna; build-69 / desktop-36):** desktop panel kiri 60% / isian 40%; panel kiri berlatar **ilustrasi garis aset & inventaris** (rak kardus, monitor, laptop, kursi, papan cek, label QR + pola ikon samar, digambar QPainter di `_paint_illustration`); hak cipta di **pojok kiri bawah** panel biru, 11pt (jendela sempit: kiri bawah panel isian). Android: ikon aset & inventaris samar di panel biru; hak cipta rata kiri, `bodyMedium`.
 
 ## 6. Belum dikerjakan / rencana
@@ -79,16 +87,17 @@ Karena import dicocokkan lewat nama judul kolom, template keduanya saling bisa d
 - Python 3.12 + PySide6, dibungkus PyInstaller menjadi folder portable (`AsetGA.exe`); data di folder `data` di samping exe. Belum bertanda tangan → SmartScreen/Smart App Control bisa memblokir (cara mengatasi: Unblock zip sebelum ekstrak, More info → Run anyway). Simpan di folder di luar OneDrive (mis. `C:\AsetGA`).
 - **Update tanpa backup ulang:** tutup aplikasi, ekstrak zip versi baru ke tempat yang sama dan pilih Replace; folder `data` tidak ada di zip sehingga tidak tertimpa.
 - Database **identik dengan Room Android** (dibuat dari skema JSON hasil build Android, dilampirkan di Release `build-N`). Format backup, hash kata sandi, dan template Excel sama → backup HP bisa di-restore di laptop dan sebaliknya. Uji `DesktopCompatTest` di CI Android memastikan Room bisa membuka backup buatan desktop.
-- Bila skema Room berubah, desktop harus ikut diperbarui (CI Android memberi peringatan). Backup dengan versi skema berbeda ditolak dengan pesan yang jelas.
+- Bila skema Room berubah, desktop harus ikut diperbarui (CI Android memberi peringatan). Database laptop atau backup dengan versi skema lebih lama dimutakhirkan otomatis (`core/db.py MIGRATIONS`); versi lebih baru ditolak dengan pesan yang jelas.
 - **Tahap 1 (desktop-1):** login & peran, kunci otomatis 5 menit, aset, master data, import/export Excel, backup/restore, pengguna, audit log.
 - **Tahap 2 (desktop-2):** mutasi & servis, menu Servis, menu Stok, label QR 50 × 20 mm (PDF/PNG/cetak), menu Scan (scanner USB/ketik), export servis & stok.
 - **Tampilan baru (desktop-8):** tema modern lembut terang/gelap (`ui/theme.py`, `ui/icons.py`), chip status, toast.
 - **Pembaruan 28/11 (desktop-13):** `ui/dashboard_page.py` + `core/dashboard.py` (grafik digambar sendiri di `ui/charts.py`), `ui/data_table.py`, `AssetDetailPage`, `ui/backup_page.py`.
 - **Pembaruan 30/11 (desktop-14 s.d. 23):** `ui/data_table.py` berisi `DataTable`, `Table` (tabel umum, API lama tetap), `TablePanel` (kartu tabel seragam + bilah pilihan), `ColumnPopover` (panel Kolom), `paint_empty` (tampilan kosong), `sort_key` (urut tanggal/Rupiah). `widgets.GridForm` (form per bagian). Login dua panel di `ui/auth.py`. Animasi dimatikan lewat `ASETGA_NO_ANIM=1` (dipakai test & tangkapan layar).
-- Menu desktop: Dashboard, Aset, Scan, Stok, Servis, Stock opname, Asuransi, Master data, Backup & restore (Admin), Pengguna (Admin), Audit log, Akun & pengaturan.
+- Menu desktop: Dashboard, Aset, Scan, Stok, Servis, Stock opname, Asuransi, Master data, Backup & restore, Pengguna (menu tampil sesuai centang Lihat), Audit log, Akun & pengaturan.
 - **Pembaruan 30/11 (desktop-24 s.d. 28):** `core/settings.py`, `core/insurance.py` + `ui/insurance_page.py`, `core/opname.py` + `ui/opname_page.py` (aturan & file Excel sama dengan Android).
 - **Pembaruan 04/12 (desktop-32):** `DataTable.enable_checkboxes()` (kolom kotak centang lewat header vertikal + kotak pojok "Pilih semua"; dipakai tabel Aset), `ui/photo_viewer.py` (`PhotoViewerDialog`, `download_photo`), `core/photos.download_name`.
 - **Pembaruan 18/12 (desktop-34/35):** `ui/auth.py` dua panel ringkas (`_brand_panel`, `_Split` dengan `compact_logo`, `_centered` + label `copyright`), `_password()` dengan aksi ikon mata (`show_action`), ikon `mata`/`mata_tutup`, `core/about.py`.
+- **Pembaruan 18/12 (desktop-37+):** `core/permissions.py` (Module, Access, Permissions, toggle/toggle_module/toggle_access), `Session.require(Module, Access)` / `can()`, `User.permissions` & `role_label`, `ui/users_page.py` `PermissionGrid`, `core/db.py` `MIGRATIONS` + `upgrade_schema` (juga dipakai restore backup lama).
 - CI: `.github/workflows/desktop.yml` (runner Windows): test inti + uji asap UI (galat pytest muncul sebagai anotasi publik di check-run), tangkapan layar semua halaman dengan data contoh (`tampilan-N.zip` di Release, berisi `GALAT.txt` bila gagal), build exe, uji jalan exe, Release `desktop-N`. Perubahan yang hanya di `desktop/` tidak membangun ulang APK.
 
 ## 9. Perbedaan Android vs desktop (per 30/11/2026, setelah penyamaan)
