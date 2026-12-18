@@ -53,7 +53,7 @@ class PermissionGrid(QWidget):
             g.addWidget(box, 0, c, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.boxes: dict[tuple[Module, Access], QCheckBox] = {}
         for r, m in enumerate(Module, start=1):
-            name = QPushButton(m.label)
+            name = QPushButton(m.label.replace("&", "&&"))  # "&" tampil apa adanya (bukan tanda pintasan)
             name.setFlat(True)
             name.setObjectName("permModule")
             name.setCursor(Qt.CursorShape.PointingHandCursor)

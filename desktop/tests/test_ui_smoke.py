@@ -652,6 +652,8 @@ def test_pengguna_hak_akses_checkbox_dan_menu(win, app, monkeypatch):
     # Templat Staf GA terisi; Dashboard hanya punya kotak Lihat.
     assert g.boxes[(Module.ASSET, Access.UPDATE)].isChecked() and not g.boxes[(Module.ASSET, Access.DELETE)].isChecked()
     assert (Module.DASHBOARD, Access.DELETE) not in g.boxes
+    from PySide6.QtWidgets import QPushButton
+    assert "Label && Scan" in [b.text() for b in g.findChildren(QPushButton)]  # tampil "Label & Scan"
     assert not dlg.is_custom()
     # Centang Hapus aset → Kustom; pilih peran Viewer → kembali ke templat Viewer.
     g.boxes[(Module.ASSET, Access.DELETE)].click()
