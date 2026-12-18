@@ -618,9 +618,13 @@ def test_layar_masuk_ringkas_dengan_hak_cipta(win, app):
         app.sendEvent(split, QResizeEvent(QSize(w, 760), QSize(0, 0)))
 
     ukuran(1200)
-    assert not split.brand.isHidden() and split.compact_logo.isHidden()
+    assert not split.brand.isHidden() and split.compact_logo.isHidden() and split.compact_copyright.isHidden()
+    # Hak cipta di pojok kiri bawah panel biru; panel kanan (isian) lebih sempit dari panel kiri.
+    assert split.brand.copyright.text() == teks
+    assert split.layout().stretch(0) > split.layout().stretch(1)
     ukuran(700)
-    assert split.brand.isHidden() and not split.compact_logo.isHidden()
+    assert split.brand.isHidden() and not split.compact_logo.isHidden() and not split.compact_copyright.isHidden()
+    assert split.compact_copyright.text() == teks
     ukuran(1200)
     # Ikon mata di isian kata sandi menampilkan/menyembunyikan kata sandi.
     pw = win.login.pw
