@@ -8,86 +8,118 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 from ..core.models import AppError, Role
 from ..core.users import FIELD_FULL_NAME, FIELD_PASSWORD, FIELD_USERNAME
 from . import backup_flow
-from .widgets import Banner, Form, button, card, label, primary
+from .widgets import Banner, Form, button, label, primary
 
 
 def _brand_panel() -> QWidget:
-    """Panel kiri bernuansa BCA Life: logo, nama aplikasi, dan keunggulan singkat."""
+    """Panel kiri bernuansa BCA Life yang ringkas: logo, nama aplikasi, dan subjudul di tengah."""
     from PySide6.QtWidgets import QFrame
 
     from .widgets import app_logo
 
     panel = QFrame()
     panel.setObjectName("brandPanel")
-    panel.setMinimumWidth(360)
+    panel.setMinimumWidth(340)
     v = QVBoxLayout(panel)
-    v.setContentsMargins(48, 44, 48, 40)
-    v.setSpacing(10)
-    top = QHBoxLayout()
-    top.setSpacing(12)
-    logo = app_logo(44)
-    top.addWidget(logo)
-    name = label("Aset GA", None, wrap=False)
-    name.setStyleSheet("font-size: 13pt; font-weight: 700;")
-    top.addWidget(name)
-    top.addStretch(1)
-    v.addLayout(top)
-    v.addStretch(2)
-    title = label("Kelola aset & inventaris dengan rapi.", "brandTitle")
-    v.addWidget(title)
-    v.addSpacing(8)
-    for text in ("✓  Data tersimpan di laptop ini — tetap jalan tanpa internet",
-                 "✓  Label QR, scan, stok, dan servis dalam satu aplikasi",
-                 "✓  Backup terenkripsi, bisa dipindah ke/dari HP"):
-        v.addWidget(label(text, "brandPoint"))
-    v.addStretch(3)
-    v.addWidget(label("Sistem Manajemen Aset & Inventaris · General Affair", "brandPoint"))
+    v.setContentsMargins(40, 40, 40, 40)
+    v.setSpacing(0)
+    v.addStretch(1)
+    v.addWidget(app_logo(76), alignment=Qt.AlignmentFlag.AlignHCenter)
+    v.addSpacing(18)
+    name = label("Aset GA", "brandTitle", wrap=False)
+    name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    v.addWidget(name)
+    v.addSpacing(6)
+    sub = label("Sistem Manajemen Aset & Inventaris", "brandPoint")
+    sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    v.addWidget(sub)
+    v.addStretch(1)
     return panel
 
 
 class _Split(QWidget):
-    """Layar awal dua panel; di jendela sempit panel merek disembunyikan."""
+    """Layar masuk dua panel; di jendela sempit panel merek disembunyikan dan logo kecil tampil di atas isian."""
 
     brand: QWidget
+    compact_logo: QWidget
 
     def resizeEvent(self, event):  # noqa: N802 - nama dari Qt
-        self.brand.setVisible(self.width() >= 980)
+        wide = self.width() >= 900
+        self.brand.setVisible(wide)
+        self.compact_logo.setVisible(not wide)
         super().resizeEvent(event)
 
 
 def _centered(inner: QWidget) -> QWidget:
-    """Layar awal dua panel: panel merek di kiri, kartu isian di tengah panel kanan."""
+    """Layar masuk dua panel ringkas: panel merek di kiri; di kanan isian tanpa kartu di tengah dan hak cipta di bawah."""
+    from ..core.about import copyright_text
+    from .widgets import app_logo
+
     outer = _Split()
     h = QHBoxLayout(outer)
     h.setContentsMargins(0, 0, 0, 0)
     h.setSpacing(0)
     brand = _brand_panel()
     outer.brand = brand
-    h.addWidget(brand, 5)
+    h.addWidget(brand, 2)
     right = QWidget()
-    rh = QHBoxLayout(right)
-    rh.addStretch(1)
-    v = QVBoxLayout()
-    v.addStretch(1)
-    v.addWidget(inner)
-    v.addStretch(2)
-    rh.addLayout(v)
-    rh.addStretch(1)
-    h.addWidget(right, 6)
+    rv = QVBoxLayout(right)
+    rv.setContentsMargins(24, 24, 24, 20)
+    rv.setSpacing(0)
+    rv.addStretch(1)
+    logo = app_logo(52)
+    outer.compact_logo = logo
+    logo.hide()
+    rv.addWidget(logo, alignment=Qt.AlignmentFlag.AlignHCenter)
+    rv.addSpacing(12)
+    rv.addWidget(inner, alignment=Qt.AlignmentFlag.AlignHCenter)
+    rv.addStretch(1)
+    foot = label(copyright_text(), "small", wrap=False)
+    foot.setObjectName("copyright")
+    foot.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    rv.addWidget(foot)
+    outer.copyright = foot
+    h.addWidget(right, 3)
     return outer
 
 
-def _brand(v: QVBoxLayout) -> None:
-    """Logo GA di atas kartu masuk."""
-    from .widgets import app_logo
+def _heading(v: QVBoxLayout, text: str) -> QWidget:
+    t = label(text, "title", wrap=False)
+    t.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    v.addWidget(t)
+    return t
 
-    v.addWidget(app_logo(52), alignment=Qt.AlignmentFlag.AlignHCenter)
-    v.addSpacing(6)
+
+def _form_box(width: int) -> tuple[QWidget, QVBoxLayout]:
+    """Kolom isian tanpa kartu (latar polos), lebar tetap."""
+    box = QWidget()
+    box.setFixedWidth(width)
+    v = QVBoxLayout(box)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(12)
+    return box, v
 
 
 def _password() -> QLineEdit:
+    """Isian kata sandi dengan ikon mata di dalamnya untuk menampilkan/menyembunyikan kata sandi."""
+    from PySide6.QtGui import QAction
+
+    from . import icons, theme
+
     e = QLineEdit()
     e.setEchoMode(QLineEdit.EchoMode.Password)
+    muted = theme.c()["muted"]
+    act = QAction(icons.icon("mata", muted, 18), "Tampilkan kata sandi", e)
+    act.setCheckable(True)
+
+    def toggle(on: bool) -> None:
+        e.setEchoMode(QLineEdit.EchoMode.Normal if on else QLineEdit.EchoMode.Password)
+        act.setIcon(icons.icon("mata_tutup" if on else "mata", muted, 18))
+        act.setText("Sembunyikan kata sandi" if on else "Tampilkan kata sandi")
+
+    act.toggled.connect(toggle)
+    e.addAction(act, QLineEdit.ActionPosition.TrailingPosition)
+    e.show_action = act
     return e
 
 
@@ -99,15 +131,8 @@ class SetupPage(QWidget):
     def __init__(self, ctx):
         super().__init__()
         self.ctx = ctx
-        box = card()
-        box.setFixedWidth(500)
-        v = QVBoxLayout(box)
-        v.setContentsMargins(32, 28, 32, 28)
-        v.setSpacing(10)
-        _brand(v)
-        t = label("Selamat datang di Aset GA", "title")
-        t.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        v.addWidget(t)
+        box, v = _form_box(440)
+        _heading(v, "Selamat datang di Aset GA")
         v.addWidget(label("Data tersimpan di laptop ini saja (folder data di samping aplikasi). "
                           "Pilih salah satu untuk memulai.", "subtitle"))
         v.addSpacing(8)
@@ -156,19 +181,9 @@ class LoginPage(QWidget):
     def __init__(self, ctx):
         super().__init__()
         self.ctx = ctx
-        box = card()
-        box.setFixedWidth(400)
-        v = QVBoxLayout(box)
-        v.setContentsMargins(32, 30, 32, 30)
-        v.setSpacing(10)
-        _brand(v)
-        t = label("Masuk ke Aset GA", "title")
-        t.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        v.addWidget(t)
-        st = label("Sistem Manajemen Aset & Inventaris", "subtitle")
-        st.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        v.addWidget(st)
-        v.addSpacing(8)
+        box, v = _form_box(360)
+        _heading(v, "Masuk ke Aset GA")
+        v.addSpacing(6)
         self.banner = Banner()
         v.addWidget(self.banner)
         self.username = QLineEdit()
@@ -217,15 +232,8 @@ class LockPage(QWidget):
     def __init__(self, ctx):
         super().__init__()
         self.ctx = ctx
-        box = card()
-        box.setFixedWidth(400)
-        v = QVBoxLayout(box)
-        v.setContentsMargins(32, 30, 32, 30)
-        v.setSpacing(10)
-        _brand(v)
-        t = label("Aplikasi terkunci", "title")
-        t.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        v.addWidget(t)
+        box, v = _form_box(360)
+        _heading(v, "Aplikasi terkunci")
         self.who = label("", "subtitle")
         self.who.setAlignment(Qt.AlignmentFlag.AlignCenter)
         v.addWidget(self.who)

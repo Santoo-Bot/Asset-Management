@@ -582,3 +582,44 @@ def photo_viewer_check_width():
     from asetga.ui.data_table import CHECK_COL_WIDTH
 
     return CHECK_COL_WIDTH
+
+
+def test_layar_masuk_ringkas_dengan_hak_cipta(win, app):
+    import datetime as dt
+
+    from PySide6.QtWidgets import QLabel, QLineEdit
+
+    from asetga.ui.auth import _Split
+
+    teks = f"© {dt.date.today().year} Susanto"
+    for page in (win.setup, win.login, win.lock):
+        foot = page.findChild(QLabel, "copyright")
+        assert foot is not None and foot.text() == teks
+        labels = [lb.text() for lb in page.findChildren(QLabel)]
+        # Panel merek ringkas: logo, nama, subjudul — tanpa daftar fitur.
+        assert "Aset GA" in labels and "Sistem Manajemen Aset & Inventaris" in labels
+        assert not any(t.startswith("✓") for t in labels)
+        assert not any("Lupa kata sandi" in t for t in labels)
+    # Jendela sempit: panel merek disembunyikan, logo kecil tampil di atas isian.
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QResizeEvent
+
+    split = win.login.findChild(_Split)
+
+    def ukuran(w):
+        split.resize(w, 760)
+        app.sendEvent(split, QResizeEvent(QSize(w, 760), QSize(0, 0)))
+
+    ukuran(1200)
+    assert not split.brand.isHidden() and split.compact_logo.isHidden()
+    ukuran(700)
+    assert split.brand.isHidden() and not split.compact_logo.isHidden()
+    ukuran(1200)
+    # Ikon mata di isian kata sandi menampilkan/menyembunyikan kata sandi.
+    pw = win.login.pw
+    assert pw.echoMode() == QLineEdit.EchoMode.Password
+    pw.show_action.trigger()
+    assert pw.echoMode() == QLineEdit.EchoMode.Normal
+    pw.show_action.trigger()
+    assert pw.echoMode() == QLineEdit.EchoMode.Password
+    win.login.grab()

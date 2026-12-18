@@ -528,3 +528,13 @@ def test_nama_file_unduhan_foto_aset_adalah_kode_aset():
     assert download_name("  2026-004. ", ".jpg") == "2026-004.jpg"
     assert download_name("", ".jpg") == "foto-aset.jpg"
     assert download_name(None) == "foto-aset.jpg"
+
+
+def test_teks_hak_cipta_susanto_mengikuti_tahun():
+    import datetime as dt
+
+    from asetga.core.about import copyright_text
+
+    assert copyright_text(2026) == "© 2026 Susanto"
+    assert copyright_text(2027) == "© 2027 Susanto"
+    assert copyright_text() == f"© {dt.date.today().year} Susanto"

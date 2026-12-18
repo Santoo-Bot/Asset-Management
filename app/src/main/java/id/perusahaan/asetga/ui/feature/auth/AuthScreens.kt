@@ -10,19 +10,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,9 +39,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -49,17 +56,17 @@ import id.perusahaan.asetga.domain.security.CredentialRules.FIELD_CONFIRM
 import id.perusahaan.asetga.domain.security.CredentialRules.FIELD_FULL_NAME
 import id.perusahaan.asetga.domain.security.CredentialRules.FIELD_PASSWORD
 import id.perusahaan.asetga.domain.security.CredentialRules.FIELD_USERNAME
-import id.perusahaan.asetga.ui.components.BottomActionBar
 import id.perusahaan.asetga.ui.components.FormTextField
 import id.perusahaan.asetga.ui.components.PasswordField
 import id.perusahaan.asetga.ui.theme.AppTheme
 import id.perusahaan.asetga.ui.theme.BrandColors
 import id.perusahaan.asetga.ui.theme.LightStatusBarIcons
+import id.perusahaan.asetga.util.Copyright
 
 @Composable
 private fun AuthLayout(
     title: String,
-    subtitle: String,
+    description: String?,
     actionText: String,
     loading: Boolean,
     onAction: () -> Unit,
@@ -67,9 +74,9 @@ private fun AuthLayout(
     content: @Composable () -> Unit,
 ) {
     Scaffold(
-        // Header biru menempati area status bar; inset diatur sendiri oleh BrandHeader & BottomActionBar.
+        // Panel biru menempati area status bar; inset diatur sendiri oleh BrandHeader & AuthFooter.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = { BottomActionBar(actionText, onAction, loading = loading, modifier = Modifier.imePadding()) },
+        bottomBar = { AuthFooter(actionText, onAction, loading = loading, modifier = Modifier.imePadding()) },
     ) { padding ->
         Column(
             Modifier
@@ -77,8 +84,19 @@ private fun AuthLayout(
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
-            BrandHeader(title = title, subtitle = subtitle)
+            BrandHeader()
             Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                )
+                if (description != null) {
+                    Text(
+                        description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
                 content()
                 if (message != null) {
                     Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -89,28 +107,69 @@ private fun AuthLayout(
     }
 }
 
-/** Panel biru bergradasi di bagian atas layar masuk. */
+/** Panel merek biru yang ringkas di atas layar masuk: logo, nama aplikasi, dan subjudul. */
 @Composable
-private fun BrandHeader(title: String, subtitle: String) {
+private fun BrandHeader() {
     if (!AppTheme.isDark) LightStatusBarIcons()
     Column(
         Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
             .background(Brush.verticalGradient(listOf(BrandColors.BcaNavy, BrandColors.BcaBlue)))
             .statusBarsPadding()
-            .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(56.dp).background(Color.White, MaterialTheme.shapes.large),
+            Modifier.size(64.dp).background(Color.White, MaterialTheme.shapes.large),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Inventory2, contentDescription = null, tint = BrandColors.BcaBlue, modifier = Modifier.size(32.dp))
+            Icon(Icons.Filled.Inventory2, contentDescription = null, tint = BrandColors.BcaBlue, modifier = Modifier.size(36.dp))
         }
-        Text(title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+        Spacer(Modifier.height(14.dp))
+        Text("Aset GA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Sistem Manajemen Aset & Inventaris", style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center,
+        )
     }
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(24.dp))
+}
+
+/** Bagian bawah layar masuk: tombol aksi (bila ada) dan hak cipta "© tahun Susanto". */
+@Composable
+private fun AuthFooter(
+    actionText: String?,
+    onAction: () -> Unit = {},
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    Surface(tonalElevation = if (actionText != null) 3.dp else 0.dp, modifier = modifier.fillMaxWidth()) {
+        Column(
+            Modifier.navigationBarsPadding().padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (actionText != null) {
+                Button(
+                    onClick = onAction,
+                    enabled = enabled && !loading,
+                    modifier = Modifier.padding(top = 12.dp).fillMaxWidth().height(52.dp),
+                ) {
+                    if (loading) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    } else {
+                        Text(actionText)
+                    }
+                }
+            }
+            Text(
+                Copyright.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -123,8 +182,8 @@ fun SetupAdminScreen(vm: AuthViewModel = hiltViewModel()) {
     val submit = { vm.setupAdmin(fullName, username, password, confirm) }
 
     AuthLayout(
-        title = "Selamat datang",
-        subtitle = "Buat akun Admin GA pertama. Akun ini dipakai untuk mengelola pengguna dan master data.",
+        title = "Selamat datang di Aset GA",
+        description = "Buat akun Admin GA pertama. Akun ini dipakai untuk mengelola pengguna dan master data.",
         actionText = "Buat akun Admin",
         loading = state.loading,
         onAction = submit,
@@ -156,8 +215,8 @@ fun LoginScreen(vm: AuthViewModel = hiltViewModel()) {
     val submit = { vm.login(username, password) }
 
     AuthLayout(
-        title = "Masuk",
-        subtitle = "Sistem Manajemen Aset & Inventaris GA",
+        title = "Masuk ke Aset GA",
+        description = null,
         actionText = "Masuk",
         loading = state.loading,
         onAction = submit,
@@ -165,11 +224,6 @@ fun LoginScreen(vm: AuthViewModel = hiltViewModel()) {
     ) {
         FormTextField(username, { username = it.lowercase().trim() }, "Username")
         PasswordField(password, { password = it }, "Kata sandi", imeAction = ImeAction.Done, onImeAction = submit)
-        Text(
-            "Lupa kata sandi? Minta Admin GA mengatur ulang dari menu Pengguna.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -199,62 +253,67 @@ fun LockScreen(user: User, vm: AuthViewModel = hiltViewModel()) {
     val showSecretField = usePassword || user.hasPin
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (showSecretField) {
-                BottomActionBar("Buka", submit, enabled = secret.isNotEmpty(), loading = state.loading, modifier = Modifier.imePadding())
-            }
+            AuthFooter(
+                if (showSecretField) "Buka" else null, submit, enabled = secret.isNotEmpty(), loading = state.loading,
+                modifier = Modifier.imePadding(),
+            )
         },
     ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .verticalScroll(rememberScrollState()),
         ) {
-            Spacer(Modifier.height(32.dp))
-            Box(
-                Modifier.size(72.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
+            BrandHeader()
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    user.fullName.take(1).uppercase(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-            Text("Halo, ${user.fullName}", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-            Text("Aplikasi terkunci", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-
-            if (deviceUnlockAvailable) {
-                OutlinedButton(onClick = promptDevice, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    Icon(Icons.Filled.Fingerprint, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text("Buka dengan biometrik / kunci layar")
-                }
-            }
-            if (showSecretField) {
-                if (usePassword) {
-                    PasswordField(secret, { secret = it }, "Kata sandi", imeAction = ImeAction.Done, onImeAction = submit)
-                } else {
-                    PasswordField(
-                        secret, { if (it.length <= 8 && it.all(Char::isDigit)) secret = it }, "PIN aplikasi",
-                        keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done, onImeAction = submit,
+                Box(
+                    Modifier.size(72.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        user.fullName.take(1).uppercase(),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
-            }
-            (state.message ?: deviceError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Text("Halo, ${user.fullName}", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                Text("Aplikasi terkunci", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
 
-            if (user.hasPin || deviceUnlockAvailable) {
-                TextButton(onClick = { usePassword = !usePassword; secret = "" }) {
-                    Text(if (usePassword) (if (user.hasPin) "Gunakan PIN" else "Sembunyikan kata sandi") else "Masuk dengan kata sandi")
+                if (deviceUnlockAvailable) {
+                    OutlinedButton(onClick = promptDevice, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        Icon(Icons.Filled.Fingerprint, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Buka dengan biometrik / kunci layar")
+                    }
                 }
+                if (showSecretField) {
+                    if (usePassword) {
+                        PasswordField(secret, { secret = it }, "Kata sandi", imeAction = ImeAction.Done, onImeAction = submit)
+                    } else {
+                        PasswordField(
+                            secret, { if (it.length <= 8 && it.all(Char::isDigit)) secret = it }, "PIN aplikasi",
+                            keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done, onImeAction = submit,
+                        )
+                    }
+                }
+                (state.message ?: deviceError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+                if (user.hasPin || deviceUnlockAvailable) {
+                    TextButton(onClick = { usePassword = !usePassword; secret = "" }) {
+                        Text(if (usePassword) (if (user.hasPin) "Gunakan PIN" else "Sembunyikan kata sandi") else "Masuk dengan kata sandi")
+                    }
+                }
+                TextButton(onClick = vm::switchUser) { Text("Ganti pengguna") }
+                Spacer(Modifier.height(16.dp))
             }
-            TextButton(onClick = vm::switchUser) { Text("Ganti pengguna") }
         }
     }
 }
